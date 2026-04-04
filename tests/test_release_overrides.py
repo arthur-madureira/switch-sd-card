@@ -69,6 +69,18 @@ class ReleaseOverrideTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "nao aceita override de tag"):
             apply_release_overrides(specs, {"rashevskyv/kefir": "v1"})
 
+    def test_apply_release_overrides_rejects_generated_components(self) -> None:
+        specs = [
+            AssetSpec(
+                repo="amiiboapi.org",
+                display_name="Biblioteca completa de amiibos para emuiibo",
+                generator="amiiboapi_emuiibo_full_set",
+            )
+        ]
+
+        with self.assertRaisesRegex(RuntimeError, "nao aceita override de tag"):
+            apply_release_overrides(specs, {"amiiboapi.org": "v1"})
+
     def test_iter_release_tag_candidates_accepts_with_or_without_v(self) -> None:
         self.assertEqual(("1.8.0", "v1.8.0"), iter_release_tag_candidates("1.8.0"))
         self.assertEqual(("v1.8.0", "1.8.0"), iter_release_tag_candidates("v1.8.0"))

@@ -9,6 +9,7 @@ from typing import Callable
 from .catalog import EXCLUDED_COMPONENTS, KEFIR_SAFE_COPY_SPECS, SUPPORTED_COMPONENTS
 from .constants import ATMOSPHERE_REPO, KEFIR_ARCHIVE_URL, KEFIR_README_URL
 from .fs_utils import default_output_path
+from .generated import install_generated_component
 from .http import UpstreamClient, pick_asset
 from .installer import apply_kefir_safe_configs, install_asset, install_repo_copy_specs, prepare_kefir_repo_snapshot
 from .manifest import write_manifest
@@ -44,7 +45,7 @@ def apply_release_overrides(
         if override_tag is None:
             updated_specs.append(spec)
             continue
-        if spec.release_resolver is not None or spec.repo_copy_specs:
+        if spec.release_resolver is not None or spec.repo_copy_specs or spec.generator is not None:
             raise RuntimeError(
                 f"O componente '{spec.display_name}' nao aceita override de tag."
             )
@@ -168,6 +169,12 @@ def build_pack(
             log(f"Baixando para {downloads_dir} ...")
 
         for spec in effective_specs:
+            if spec.generator is not None:
+                if log:
+                    log(f"  - {spec.display_name}: gerando conteudo")
+                installed_items.append(install_generated_component(output_dir, downloads_dir, spec))
+                continue
+
             if spec.repo_copy_specs:
                 if kefir_source_root is None:
                     kefir_source_root = prepare_kefir_repo_snapshot(downloads_dir, client)

@@ -8,3 +8,5 @@ ATMOSPHERE_REPO = "Atmosphere-NX/Atmosphere"
 DEFAULT_HEKATE_BOOTWAIT_SECONDS = 3
 PLACEHOLDER_URL = "https://SEU-HOST-AQUI/exemplo/kefir-like-pack.zip"
 NXLINKS_URL = "https://raw.githubusercontent.com/HamletDuFromage/nx-links/master/nx-links.json"
+AMIIBOAPI_URL = "https://www.amiiboapi.org/api/amiibo/"
+AMIIBOAPI_FALLBACK_URL = "https://raw.githubusercontent.com/N3evin/AmiiboAPI/master/database/amiibo.json"

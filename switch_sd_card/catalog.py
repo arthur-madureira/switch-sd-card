@@ -69,6 +69,26 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         readme_matches=("Sphaira",),
     ),
     AssetSpec(
+        repo="XorTroll/emuiibo",
+        display_name="emuiibo",
+        exact_name="emuiibo.zip",
+        extract=True,
+        post_install="flatten_sdout_dir",
+        notes=(
+            "Instala o sysmodule e o overlay oficiais do emuiibo.",
+            "Para abrir o overlay em jogo, mantenha tambem um menu Tesla compativel e o nx-ovlloader instalados.",
+        ),
+    ),
+    AssetSpec(
+        repo="amiiboapi.org",
+        display_name="Biblioteca completa de amiibos para emuiibo",
+        generator="amiiboapi_emuiibo_full_set",
+        notes=(
+            "Gera a estrutura em sd:/emuiibo/amiibo com a lista completa vinda do AmiiboAPI.",
+            "Se o endpoint oficial do AmiiboAPI estiver indisponivel, usa o espelho oficial do banco mantido no repositorio N3evin/AmiiboAPI.",
+        ),
+    ),
+    AssetSpec(
         repo="rashevskyv/kefir",
         display_name="Linkalho",
         readme_matches=("Linkalho",),

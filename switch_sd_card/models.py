@@ -10,6 +10,7 @@ class AssetSpec:
     display_name: str
     release_tag: str | None = None
     release_resolver: str | None = None
+    generator: str | None = None
     exact_name: str | None = None
     prefix: str | None = None
     suffix: str | None = None

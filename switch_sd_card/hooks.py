@@ -14,6 +14,23 @@ def install_hekate_payload_aliases(output_dir: Path, downloaded_asset: Path) -> 
         shutil.copy2(downloaded_asset, target)
 
 
+def flatten_sdout_dir(output_dir: Path, downloaded_asset: Path) -> None:
+    del downloaded_asset
+    sdout_dir = output_dir / "SdOut"
+    if not sdout_dir.exists():
+        return
+
+    for child in sdout_dir.iterdir():
+        target = output_dir / child.name
+        if child.is_dir():
+            shutil.copytree(child, target, dirs_exist_ok=True)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(child, target)
+
+    shutil.rmtree(sdout_dir, ignore_errors=True)
+
+
 def sanitize_hekate_ini(text: str) -> str:
     blocked_snippets = (
         "bootlogo_kefir.bmp",
@@ -137,6 +154,7 @@ def configure_hekate_ipl_autoboot_sysnand(text: str) -> str:
 
 POST_INSTALL_HOOKS = {
     "install_hekate_payload_aliases": install_hekate_payload_aliases,
+    "flatten_sdout_dir": flatten_sdout_dir,
 }
 
 TEXT_TRANSFORMS = {
