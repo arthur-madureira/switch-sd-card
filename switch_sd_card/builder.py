@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import Callable
 
 from .catalog import EXCLUDED_COMPONENTS, KEFIR_SAFE_COPY_SPECS, SUPPORTED_COMPONENTS
-from .constants import ATMOSPHERE_REPO, KEFIR_README_URL
+from .constants import ATMOSPHERE_REPO, KEFIR_ARCHIVE_URL, KEFIR_README_URL
 from .fs_utils import default_output_path
 from .http import UpstreamClient, pick_asset
-from .installer import apply_kefir_safe_configs, install_asset
+from .installer import apply_kefir_safe_configs, install_asset, install_repo_copy_specs, prepare_kefir_repo_snapshot
 from .manifest import write_manifest
 from .models import AssetSpec, BuildOptions, BuildResult, InstalledItem
 from .readme import extract_kefir_composition_section, normalize_readme_line
@@ -44,9 +44,9 @@ def apply_release_overrides(
         if override_tag is None:
             updated_specs.append(spec)
             continue
-        if spec.release_resolver is not None:
+        if spec.release_resolver is not None or spec.repo_copy_specs:
             raise RuntimeError(
-                f"O componente '{spec.display_name}' usa um resolver customizado e nao aceita override de tag."
+                f"O componente '{spec.display_name}' nao aceita override de tag."
             )
         updated_specs.append(replace(spec, release_tag=override_tag))
     return updated_specs
@@ -95,7 +95,7 @@ def print_component_catalog(
         output(f"  {normalize_readme_line(raw_line)}")
 
     output("")
-    output("Componentes que este script consegue reproduzir com upstream oficial:")
+    output("Componentes que este script consegue reproduzir:")
     for index, spec in enumerate(SUPPORTED_COMPONENTS, start=1):
         output(f"  {index}. {spec.display_name} [{spec.repo}]")
 
@@ -160,6 +160,7 @@ def build_pack(
 
     installed_items: list[InstalledItem] = []
     applied_kefir_safe_paths: list[str] = []
+    kefir_source_root: Path | None = None
 
     try:
         if log:
@@ -167,6 +168,23 @@ def build_pack(
             log(f"Baixando para {downloads_dir} ...")
 
         for spec in effective_specs:
+            if spec.repo_copy_specs:
+                if kefir_source_root is None:
+                    kefir_source_root = prepare_kefir_repo_snapshot(downloads_dir, client)
+                applied_paths = install_repo_copy_specs(output_dir, kefir_source_root, spec.repo_copy_specs)
+                if log:
+                    log(f"  - {spec.display_name}: {', '.join(applied_paths)}")
+                installed_items.append(
+                    InstalledItem(
+                        name=spec.display_name,
+                        repo=spec.repo,
+                        tag=spec.release_tag or "master",
+                        asset_name="kefir-master.zip",
+                        download_url=KEFIR_ARCHIVE_URL,
+                    )
+                )
+                continue
+
             release = client.resolve_release(spec)
             asset = pick_asset(release, spec)
             asset_name = asset["name"]

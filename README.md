@@ -38,7 +38,7 @@ python -m unittest discover -s tests
 
 ## Observacoes
 
-- O builder usa apenas releases oficiais/upstream.
+- O builder prioriza releases oficiais/upstream. Componentes sem binario distribuido publicamente no repo oficial, como `Linkalho` e os scripts customizados do Uberhand, podem ser copiados do repositorio do Kefir.
 - O padrao continua sendo sempre a release mais recente de cada componente.
 - O Atmosphere pode ser fixado com `--atmosphere-version`, e qualquer item baseado em tag pode receber override com `--release-tag ALVO=TAG`.
 - O `payload.bin` gerado na raiz aponta para o Hekate.

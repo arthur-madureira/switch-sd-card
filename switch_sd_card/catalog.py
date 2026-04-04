@@ -69,6 +69,13 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         readme_matches=("Sphaira",),
     ),
     AssetSpec(
+        repo="rashevskyv/kefir",
+        display_name="Linkalho",
+        readme_matches=("Linkalho",),
+        notes=("Copia o binario pronto distribuido pelo repositorio do Kefir, porque o repo oficial do Linkalho nao publica releases.",),
+        repo_copy_specs=(RepoCopySpec("switch/linkalho", "switch/linkalho", is_dir=True),),
+    ),
+    AssetSpec(
         repo="rashevskyv/DBIPatcher",
         display_name="DBI PT-BR (DBIPatcher 874)",
         release_tag="874",
@@ -142,7 +149,13 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         exact_name="ovlmenu.ovl",
         install_to=("switch/.overlays/ovlmenu.ovl",),
         readme_matches=("Uberhand",),
-        notes=("Instala apenas o overlay base upstream, sem scripts customizados do Kefir.",),
+        notes=("Instala o overlay base upstream. Para os scripts customizados do Kefir, selecione o componente dedicado.",),
+    ),
+    AssetSpec(
+        repo="rashevskyv/kefir",
+        display_name="Scripts do Uberhand do Kefir",
+        notes=("Copia os scripts/pacotes customizados do Uberhand distribuidos pelo repositorio do Kefir.",),
+        repo_copy_specs=(RepoCopySpec("config/uberhand/packages", "config/uberhand/packages", is_dir=True),),
     ),
     AssetSpec(
         repo="WerWolv/nx-ovlloader",
@@ -150,6 +163,13 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         exact_name="nx-ovlloader.zip",
         extract=True,
         readme_matches=("nx-ovlloader",),
+    ),
+    AssetSpec(
+        repo="proferabg/EdiZon-Overlay",
+        display_name="ovlEdiZon.ovl",
+        exact_name="ovlEdiZon.ovl",
+        install_to=("switch/.overlays/ovlEdiZon.ovl",),
+        readme_matches=("ovlEdiZon.ovl",),
     ),
     AssetSpec(
         repo="WerWolv/ovl-sysmodules",
@@ -181,9 +201,5 @@ KEFIR_SAFE_COPY_SPECS: tuple[RepoCopySpec, ...] = (
 EXCLUDED_COMPONENTS: tuple[tuple[str, str], ...] = (
     ("Pacotes de sigpatches estaticos", "omitido: o builder nao inclui packs genericos de sigpatches; use sys-patch se quiser esse comportamento via upstream oficial"),
     ("Kefir Updater", "omitido: componente proprio do Kefir"),
-    ("Linkalho", "omitido: bypass/vinculacao local de conta"),
-    ("ovlEdiZon.ovl", "omitido: overlay de cheats"),
-    ("Scripts do Uberhand do Kefir", "omitido: conteudo customizado do Kefir"),
-    ("Pacotes .packages do Kefir", "omitido: dependem de scripts/configs especificos do pacote Kefir"),
     ("Patches, logos e ajustes exclusivos do Kefir", "omitido: conteudo proprio do pacote Kefir"),
 )

@@ -19,6 +19,7 @@ class AssetSpec:
     readme_matches: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     post_install: str | None = None
+    repo_copy_specs: tuple["RepoCopySpec", ...] = ()
 
 
 @dataclass(frozen=True)

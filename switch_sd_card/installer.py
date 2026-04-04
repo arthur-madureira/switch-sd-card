@@ -42,27 +42,45 @@ def copy_repo_entry(source_root: Path, output_dir: Path, spec: RepoCopySpec) -> 
     shutil.copy2(source_path, target_path)
 
 
+def prepare_kefir_repo_snapshot(downloads_dir: Path, client: UpstreamClient) -> Path:
+    archive_path = downloads_dir / "kefir-master.zip"
+    extracted_root = downloads_dir / "_kefir_repo"
+    source_root = extracted_root / "kefir-master" / "kefir"
+
+    if source_root.exists():
+        return source_root
+
+    if not archive_path.exists():
+        client.download_file(KEFIR_ARCHIVE_URL, archive_path)
+
+    extracted_root.mkdir(parents=True, exist_ok=True)
+    safe_extract(archive_path, extracted_root)
+
+    if not source_root.exists():
+        raise RuntimeError("Nao consegui localizar a pasta 'kefir' dentro do arquivo do repositorio do Kefir.")
+    return source_root
+
+
+def install_repo_copy_specs(
+    output_dir: Path,
+    source_root: Path,
+    copy_specs: tuple[RepoCopySpec, ...],
+) -> list[str]:
+    applied_paths: list[str] = []
+    for spec in copy_specs:
+        copy_repo_entry(source_root, output_dir, spec)
+        applied_paths.append(spec.dest_rel)
+    return applied_paths
+
+
 def apply_kefir_safe_configs(
     output_dir: Path,
     downloads_dir: Path,
     safe_copy_specs: tuple[RepoCopySpec, ...],
     client: UpstreamClient,
 ) -> tuple[InstalledItem, list[str]]:
-    archive_path = downloads_dir / "kefir-master.zip"
-    client.download_file(KEFIR_ARCHIVE_URL, archive_path)
-
-    extracted_root = downloads_dir / "_kefir_repo"
-    extracted_root.mkdir(parents=True, exist_ok=True)
-    safe_extract(archive_path, extracted_root)
-
-    source_root = extracted_root / "kefir-master" / "kefir"
-    if not source_root.exists():
-        raise RuntimeError("Nao consegui localizar a pasta 'kefir' dentro do arquivo do repositorio do Kefir.")
-
-    applied_paths: list[str] = []
-    for spec in safe_copy_specs:
-        copy_repo_entry(source_root, output_dir, spec)
-        applied_paths.append(spec.dest_rel)
+    source_root = prepare_kefir_repo_snapshot(downloads_dir, client)
+    applied_paths = install_repo_copy_specs(output_dir, source_root, safe_copy_specs)
 
     return (
         InstalledItem(

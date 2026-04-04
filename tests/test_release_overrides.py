@@ -6,7 +6,7 @@ from pathlib import Path
 from switch_sd_card.builder import apply_release_overrides, resolve_selected_output_dir
 from switch_sd_card.constants import ATMOSPHERE_REPO
 from switch_sd_card.http import iter_release_tag_candidates
-from switch_sd_card.models import AssetSpec
+from switch_sd_card.models import AssetSpec, RepoCopySpec
 
 
 class FakeClient:
@@ -56,6 +56,18 @@ class ReleaseOverrideTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "nao aceita override de tag"):
             apply_release_overrides(specs, {"tinfoil.io/Download": "v1"})
+
+    def test_apply_release_overrides_rejects_repo_copy_components(self) -> None:
+        specs = [
+            AssetSpec(
+                repo="rashevskyv/kefir",
+                display_name="Linkalho",
+                repo_copy_specs=(RepoCopySpec("switch/linkalho", "switch/linkalho", is_dir=True),),
+            )
+        ]
+
+        with self.assertRaisesRegex(RuntimeError, "nao aceita override de tag"):
+            apply_release_overrides(specs, {"rashevskyv/kefir": "v1"})
 
     def test_iter_release_tag_candidates_accepts_with_or_without_v(self) -> None:
         self.assertEqual(("1.8.0", "v1.8.0"), iter_release_tag_candidates("1.8.0"))
