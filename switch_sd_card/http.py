@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from .constants import GITHUB_RELEASE_API, GITHUB_TAG_RELEASE_API, TINFOIL_DOWNLOAD_PAGE_URL, USER_AGENT
+from .models import AssetSpec
+
+
+def release_api_url(spec: AssetSpec) -> str:
+    if spec.release_tag:
+        return GITHUB_TAG_RELEASE_API.format(repo=spec.repo, tag=spec.release_tag)
+    return GITHUB_RELEASE_API.format(repo=spec.repo)
+
+
+def release_cache_key(spec: AssetSpec) -> str:
+    if spec.release_resolver:
+        return f"{spec.repo}@resolver:{spec.release_resolver}"
+    return f"{spec.repo}@{spec.release_tag}" if spec.release_tag else spec.repo
+
+
+def pick_asset(release: dict[str, Any], spec: AssetSpec) -> dict[str, Any]:
+    for asset in release.get("assets", []):
+        name = asset["name"]
+        if spec.exact_name and name != spec.exact_name:
+            continue
+        if spec.prefix and not name.startswith(spec.prefix):
+            continue
+        if spec.contains and spec.contains not in name:
+            continue
+        if spec.suffix and not name.endswith(spec.suffix):
+            continue
+        return asset
+    raise RuntimeError(
+        f"Nao encontrei o asset '{spec.display_name}' na release {release.get('tag_name')} de {spec.repo}."
+    )
+
+
+class UpstreamClient:
+    def __init__(self, token: str | None = None) -> None:
+        self._token = token or os.environ.get("GITHUB_TOKEN")
+        self._release_cache: dict[str, dict[str, Any]] = {}
+
+    def make_headers(self) -> dict[str, str]:
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": USER_AGENT,
+        }
+        if self._token:
+            headers["Authorization"] = f"Bearer {self._token}"
+        return headers
+
+    def fetch_text(self, url: str) -> str:
+        request = urllib.request.Request(url, headers=self.make_headers())
+        with urllib.request.urlopen(request) as response:
+            return response.read().decode("utf-8", errors="replace")
+
+    def fetch_json(self, url: str) -> Any:
+        request = urllib.request.Request(url, headers=self.make_headers())
+        with urllib.request.urlopen(request) as response:
+            return json.load(response)
+
+    def download_file(self, url: str, destination: Path) -> None:
+        request = urllib.request.Request(url, headers=self.make_headers())
+        with urllib.request.urlopen(request) as response, destination.open("wb") as handle:
+            shutil.copyfileobj(response, handle)
+
+    def resolve_release(self, spec: AssetSpec) -> dict[str, Any]:
+        cache_key = release_cache_key(spec)
+        if cache_key not in self._release_cache:
+            self._release_cache[cache_key] = self._fetch_release(spec)
+        return self._release_cache[cache_key]
+
+    def _fetch_release(self, spec: AssetSpec) -> dict[str, Any]:
+        if spec.release_resolver is None:
+            return self.fetch_json(release_api_url(spec))
+        if spec.release_resolver == "tinfoil_self_installer":
+            return self._resolve_tinfoil_self_installer_release()
+        raise RuntimeError(f"Resolver de release desconhecido: {spec.release_resolver}")
+
+    def _resolve_tinfoil_self_installer_release(self) -> dict[str, Any]:
+        html = self.fetch_text(TINFOIL_DOWNLOAD_PAGE_URL)
+        version_match = re.search(r"<h3>\s*Tinfoil v([^<]+)</h3>", html, flags=re.IGNORECASE)
+        url_match = re.search(
+            r'href="//([^"]*Tinfoil%20Self%20Installer[^"]*\.zip)"',
+            html,
+            flags=re.IGNORECASE,
+        )
+        if version_match is None or url_match is None:
+            raise RuntimeError(
+                "Nao consegui identificar o Tinfoil NRO mais recente na pagina oficial de downloads."
+            )
+
+        download_url = f"https://{url_match.group(1)}"
+        asset_name = urllib.parse.unquote(download_url.rsplit("/", 1)[-1])
+        return {
+            "tag_name": f"v{version_match.group(1).strip()}",
+            "assets": [
+                {
+                    "name": asset_name,
+                    "browser_download_url": download_url,
+                }
+            ],
+        }

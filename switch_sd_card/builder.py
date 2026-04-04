@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Callable
+
+from .catalog import EXCLUDED_COMPONENTS, KEFIR_SAFE_COPY_SPECS, SUPPORTED_COMPONENTS
+from .constants import ATMOSPHERE_REPO, KEFIR_README_URL
+from .fs_utils import default_output_path
+from .http import UpstreamClient, pick_asset
+from .installer import apply_kefir_safe_configs, install_asset
+from .manifest import write_manifest
+from .models import AssetSpec, BuildOptions, BuildResult, InstalledItem
+from .readme import extract_kefir_composition_section, normalize_readme_line
+
+
+def get_readme_section(client: UpstreamClient) -> list[str]:
+    readme_text = client.fetch_text(KEFIR_README_URL)
+    readme_section = extract_kefir_composition_section(readme_text)
+    if not readme_section:
+        raise RuntimeError("Nao consegui extrair a secao 'Kefir composition' do README.")
+    return readme_section
+
+
+def resolve_default_output_dir(client: UpstreamClient, base_dir: Path | None = None) -> Path:
+    atmosphere_spec = next(spec for spec in SUPPORTED_COMPONENTS if spec.repo == ATMOSPHERE_REPO and spec.extract)
+    release = client.resolve_release(atmosphere_spec)
+    return default_output_path(str(release.get("tag_name") or "atmosphere"), base_dir=base_dir)
+
+
+def print_component_catalog(
+    readme_section: list[str],
+    apply_kefir_safe_configs_flag: bool,
+    output: Callable[[str], None],
+) -> None:
+    output("Composicao do README do Kefir detectada:")
+    for raw_line in readme_section:
+        output(f"  {normalize_readme_line(raw_line)}")
+
+    output("")
+    output("Componentes que este script consegue reproduzir com upstream oficial:")
+    for index, spec in enumerate(SUPPORTED_COMPONENTS, start=1):
+        output(f"  {index}. {spec.display_name} [{spec.repo}]")
+
+    output("")
+    if apply_kefir_safe_configs_flag:
+        output("Camada adicional aplicada do repositorio do Kefir:")
+        for spec in KEFIR_SAFE_COPY_SPECS:
+            output(f"  - {spec.dest_rel}")
+        output("")
+
+    output("Componentes que ficam de fora:")
+    for name, reason in EXCLUDED_COMPONENTS:
+        output(f"  - {name}: {reason}")
+
+
+def prompt_multi_select(
+    specs: tuple[AssetSpec, ...],
+    input_fn: Callable[[str], str],
+    output: Callable[[str], None],
+) -> list[AssetSpec]:
+    output("")
+    output("Selecione os componentes suportados que deseja incluir.")
+    output("Digite os numeros separados por virgula. Enter = todos os suportados.")
+    for index, spec in enumerate(specs, start=1):
+        output(f"  {index}. {spec.display_name}")
+
+    while True:
+        raw = input_fn("> ").strip()
+        if not raw:
+            return list(specs)
+
+        selected_indexes: list[int] = []
+        try:
+            for chunk in raw.split(","):
+                value = int(chunk.strip())
+                if not 1 <= value <= len(specs):
+                    raise ValueError
+                if value not in selected_indexes:
+                    selected_indexes.append(value)
+        except ValueError:
+            output("Selecao invalida. Exemplo: 1,2,4")
+            continue
+
+        return [specs[index - 1] for index in selected_indexes]
+
+
+def build_pack(
+    options: BuildOptions,
+    selected_specs: list[AssetSpec],
+    client: UpstreamClient | None = None,
+    log: Callable[[str], None] | None = None,
+    readme_section: list[str] | None = None,
+) -> BuildResult:
+    client = client or UpstreamClient()
+    readme_section = readme_section or get_readme_section(client)
+    output_dir = options.output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    downloads_dir = output_dir / "_downloads" if options.keep_downloads else Path(tempfile.mkdtemp(prefix="kefir_like_"))
+    downloads_dir.mkdir(parents=True, exist_ok=True)
+
+    installed_items: list[InstalledItem] = []
+    applied_kefir_safe_paths: list[str] = []
+
+    try:
+        if log:
+            log("")
+            log(f"Baixando para {downloads_dir} ...")
+
+        for spec in selected_specs:
+            release = client.resolve_release(spec)
+            asset = pick_asset(release, spec)
+            asset_name = asset["name"]
+            download_url = asset["browser_download_url"]
+            local_path = downloads_dir / asset_name
+
+            if log:
+                log(f"  - {spec.display_name}: {asset_name}")
+            client.download_file(download_url, local_path)
+            install_asset(output_dir, local_path, spec)
+
+            installed_items.append(
+                InstalledItem(
+                    name=spec.display_name,
+                    repo=spec.repo,
+                    tag=str(release["tag_name"]),
+                    asset_name=asset_name,
+                    download_url=download_url,
+                )
+            )
+
+        if options.apply_safe_configs:
+            if log:
+                log("  - aplicando configs neutras do repositorio do Kefir")
+            manifest_item, applied_kefir_safe_paths = apply_kefir_safe_configs(
+                output_dir,
+                downloads_dir,
+                KEFIR_SAFE_COPY_SPECS,
+                client,
+            )
+            installed_items.append(manifest_item)
+
+        if log:
+            log("")
+            log("Gravando manifesto...")
+        write_manifest(output_dir, readme_section, selected_specs, installed_items, applied_kefir_safe_paths)
+    finally:
+        if not options.keep_downloads and downloads_dir.exists():
+            shutil.rmtree(downloads_dir, ignore_errors=True)
+
+    return BuildResult(
+        output_dir=output_dir,
+        readme_section=readme_section,
+        selected_specs=selected_specs,
+        installed_items=installed_items,
+        applied_safe_paths=applied_kefir_safe_paths,
+    )

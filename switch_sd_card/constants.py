@@ -1,0 +1,10 @@
+USER_AGENT = "kefir-like-pack-builder/1.1"
+GITHUB_RELEASE_API = "https://api.github.com/repos/{repo}/releases/latest"
+GITHUB_TAG_RELEASE_API = "https://api.github.com/repos/{repo}/releases/tags/{tag}"
+KEFIR_README_URL = "https://raw.githubusercontent.com/rashevskyv/kefir/master/README.md"
+KEFIR_ARCHIVE_URL = "https://codeload.github.com/rashevskyv/kefir/zip/refs/heads/master"
+TINFOIL_DOWNLOAD_PAGE_URL = "https://tinfoil.io/Download"
+ATMOSPHERE_REPO = "Atmosphere-NX/Atmosphere"
+DEFAULT_HEKATE_BOOTWAIT_SECONDS = 3
+PLACEHOLDER_URL = "https://SEU-HOST-AQUI/exemplo/kefir-like-pack.zip"
+NXLINKS_URL = "https://raw.githubusercontent.com/HamletDuFromage/nx-links/master/nx-links.json"

@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class AssetSpec:
+    repo: str
+    display_name: str
+    release_tag: str | None = None
+    release_resolver: str | None = None
+    exact_name: str | None = None
+    prefix: str | None = None
+    suffix: str | None = None
+    contains: str | None = None
+    extract: bool = False
+    install_to: tuple[str, ...] = ()
+    readme_matches: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+    post_install: str | None = None
+
+
+@dataclass(frozen=True)
+class RepoCopySpec:
+    source_rel: str
+    dest_rel: str
+    is_dir: bool = False
+    transform: str | None = None
+
+
+@dataclass(frozen=True)
+class InstalledItem:
+    name: str
+    repo: str
+    tag: str
+    asset_name: str
+    download_url: str
+
+
+@dataclass(frozen=True)
+class BuildOptions:
+    output_dir: Path
+    keep_downloads: bool
+    apply_safe_configs: bool
+
+
+@dataclass(frozen=True)
+class BuildResult:
+    output_dir: Path
+    readme_section: list[str]
+    selected_specs: list[AssetSpec]
+    installed_items: list[InstalledItem]
+    applied_safe_paths: list[str]

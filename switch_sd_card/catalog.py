@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+from .models import AssetSpec, RepoCopySpec
+
+
+SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
+    AssetSpec(
+        repo="Atmosphere-NX/Atmosphere",
+        display_name="Atmosphere (substitui Kefirosphere)",
+        prefix="atmosphere-",
+        suffix=".zip",
+        extract=True,
+        readme_matches=("Kefirosphere", "Atmosphere"),
+        notes=(
+            "Inclui hbmenu e Daybreak dentro do zip oficial do Atmosphere.",
+            "Nao aplica patches ou alteracoes proprias do Kefir.",
+        ),
+    ),
+    AssetSpec(
+        repo="Atmosphere-NX/Atmosphere",
+        display_name="fusee.bin",
+        exact_name="fusee.bin",
+        install_to=("bootloader/payloads/fusee.bin",),
+        readme_matches=("Atmosphere",),
+    ),
+    AssetSpec(
+        repo="CTCaer/hekate",
+        display_name="hekate + Nyx",
+        contains="_Nyx_",
+        suffix=".zip",
+        extract=True,
+        readme_matches=("hekate",),
+        notes=("Extrai o bootloader oficial do hekate.",),
+    ),
+    AssetSpec(
+        repo="CTCaer/hekate",
+        display_name="payload do hekate",
+        prefix="hekate_ctcaer_",
+        suffix=".bin",
+        install_to=("bootloader/payloads/hekate.bin",),
+        readme_matches=("hekate",),
+        post_install="install_hekate_payload_aliases",
+        notes=(
+            "Tambem gera payload.bin na raiz, atmosphere/reboot_payload.bin e bootloader/update.bin.",
+        ),
+    ),
+    AssetSpec(
+        repo="suchmememanyskill/TegraExplorer",
+        display_name="TegraExplorer",
+        exact_name="TegraExplorer.bin",
+        install_to=("bootloader/payloads/TegraExplorer.bin",),
+        readme_matches=("TegraExplorer",),
+        notes=(
+            "O fork citado no README do Kefir nao publica releases; o script usa o upstream que publica TegraExplorer.bin.",
+        ),
+    ),
+    AssetSpec(
+        repo="ITotalJustice/sphaira",
+        display_name="Sphaira",
+        exact_name="sphaira.zip",
+        extract=True,
+        readme_matches=("Sphaira",),
+    ),
+    AssetSpec(
+        repo="rashevskyv/DBIPatcher",
+        display_name="DBI PT-BR (DBIPatcher 874)",
+        release_tag="874",
+        exact_name="DBI.874.br.nro",
+        install_to=("switch/DBI/DBI.ptbr.nro", "switch/DBI/DBI.nro"),
+        readme_matches=("DBI",),
+        notes=(
+            "Mantem a variante PT-BR em switch/DBI/DBI.ptbr.nro.",
+            "Se EN tambem for selecionado, ela sobrescreve apenas o atalho ativo switch/DBI/DBI.nro.",
+        ),
+    ),
+    AssetSpec(
+        repo="rashevskyv/DBIPatcher",
+        display_name="DBI EN (DBIPatcher 874)",
+        release_tag="874",
+        exact_name="DBI.874.en.nro",
+        install_to=("switch/DBI/DBI.en.nro", "switch/DBI/DBI.nro"),
+        readme_matches=("DBI",),
+        notes=(
+            "Mantem a variante EN em switch/DBI/DBI.en.nro.",
+            "Quando PT-BR e EN sao instalados juntos, EN fica ativa em switch/DBI/DBI.nro por ser aplicada por ultimo.",
+        ),
+    ),
+    AssetSpec(
+        repo="tinfoil.io/Download",
+        display_name="Tinfoil NRO (Self Installer)",
+        release_resolver="tinfoil_self_installer",
+        extract=True,
+        readme_matches=("Tinfoil",),
+        notes=(
+            "Extrai o self-installer oficial, incluindo switch/tinfoil/tinfoil.nro.",
+            "Tambem instala os arquivos auxiliares oficiais dentro de switch/tinfoil/.",
+        ),
+    ),
+    AssetSpec(
+        repo="exelix11/SwitchThemeInjector",
+        display_name="NXThemes Installer",
+        exact_name="NXThemesInstaller.nro",
+        install_to=("switch/NxThemesInstaller/NxThemesInstaller.nro",),
+        readme_matches=("NXThemes Installer",),
+    ),
+    AssetSpec(
+        repo="o0Zz/sys-con",
+        display_name="sys-con",
+        prefix="sys-con-",
+        suffix=".zip",
+        extract=True,
+        readme_matches=("sys-con",),
+    ),
+    AssetSpec(
+        repo="ndeadly/MissionControl",
+        display_name="Mission Control",
+        prefix="MissionControl-",
+        suffix=".zip",
+        extract=True,
+        readme_matches=("Mission Control",),
+    ),
+    AssetSpec(
+        repo="impeeza/sys-patch",
+        display_name="sys-patch",
+        prefix="sys-patch-v",
+        suffix=".zip",
+        extract=True,
+        notes=(
+            "Extrai o zip oficial ja com o sysmodule em atmosphere/contents/420000000000000B e o overlay em switch/.overlays/sys-patch-overlay.ovl.",
+        ),
+    ),
+    AssetSpec(
+        repo="efosamark/Uberhand-Overlay",
+        display_name="Uberhand",
+        exact_name="ovlmenu.ovl",
+        install_to=("switch/.overlays/ovlmenu.ovl",),
+        readme_matches=("Uberhand",),
+        notes=("Instala apenas o overlay base upstream, sem scripts customizados do Kefir.",),
+    ),
+    AssetSpec(
+        repo="WerWolv/nx-ovlloader",
+        display_name="nx-ovlloader",
+        exact_name="nx-ovlloader.zip",
+        extract=True,
+        readme_matches=("nx-ovlloader",),
+    ),
+    AssetSpec(
+        repo="WerWolv/ovl-sysmodules",
+        display_name="ovlSysmodules.ovl",
+        exact_name="ovlSysmodules.ovl",
+        install_to=("switch/.overlays/ovlSysmodules.ovl",),
+        readme_matches=("ovlSysmodules.ovl",),
+    ),
+)
+
+
+KEFIR_SAFE_COPY_SPECS: tuple[RepoCopySpec, ...] = (
+    RepoCopySpec("boot.ini", "boot.ini"),
+    RepoCopySpec("exosphere.ini", "exosphere.ini"),
+    RepoCopySpec(
+        "bootloader/hekate_ipl.ini",
+        "bootloader/hekate_ipl.ini",
+        transform="configure_hekate_ipl_autoboot_sysnand",
+    ),
+    RepoCopySpec("bootloader/ini/atmostock.ini", "bootloader/ini/atmostock.ini", transform="sanitize_hekate_ini"),
+    RepoCopySpec("bootloader/nyx.ini", "bootloader/nyx.ini"),
+    RepoCopySpec("config/MissionControl/missioncontrol.ini.template", "config/MissionControl/missioncontrol.ini.template"),
+    RepoCopySpec("config/sphaira/config.ini", "config/sphaira/config.ini"),
+    RepoCopySpec("config/sys-con", "config/sys-con", is_dir=True),
+    RepoCopySpec("config/uberhand/config.ini", "config/uberhand/config.ini"),
+)
+
+
+EXCLUDED_COMPONENTS: tuple[tuple[str, str], ...] = (
+    ("Pacotes de sigpatches estaticos", "omitido: o builder nao inclui packs genericos de sigpatches; use sys-patch se quiser esse comportamento via upstream oficial"),
+    ("Lockpick_RCM / Locktrick", "omitido: extracao de chaves da console"),
+    ("Kefir Updater", "omitido: componente proprio do Kefir"),
+    ("Linkalho", "omitido: bypass/vinculacao local de conta"),
+    ("ovlEdiZon.ovl", "omitido: overlay de cheats"),
+    ("Scripts do Uberhand do Kefir", "omitido: conteudo customizado do Kefir"),
+    ("Pacotes .packages do Kefir", "omitido: dependem de scripts/configs especificos do pacote Kefir"),
+    ("Patches, logos e ajustes exclusivos do Kefir", "omitido: conteudo proprio do pacote Kefir"),
+)

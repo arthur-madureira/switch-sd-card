@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switch-sd-card"
+version = "0.1.0"
+description = "Tools to assemble Nintendo Switch SD card packs from upstream releases."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Arthur Madureira" }]
+
+[project.scripts]
+switch-sd-build = "switch_sd_card.cli_build:main"
+switch-sd-export-aio = "switch_sd_card.aio_export:main"
+switch-sd-aio-listing = "switch_sd_card.aio_listing:main"
+
+[tool.setuptools]
+packages = ["switch_sd_card"]
