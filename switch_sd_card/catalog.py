@@ -55,6 +55,13 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         ),
     ),
     AssetSpec(
+        repo="Kofysh/Lockpick_RCM",
+        display_name="Lockpick_RCM",
+        exact_name="Lockpick_RCM.bin",
+        install_to=("bootloader/payloads/Lockpick_RCM.bin",),
+        notes=("Instala o payload do Lockpick_RCM para ser executado via Hekate.",),
+    ),
+    AssetSpec(
         repo="ITotalJustice/sphaira",
         display_name="Sphaira",
         exact_name="sphaira.zip",
@@ -173,7 +180,6 @@ KEFIR_SAFE_COPY_SPECS: tuple[RepoCopySpec, ...] = (
 
 EXCLUDED_COMPONENTS: tuple[tuple[str, str], ...] = (
     ("Pacotes de sigpatches estaticos", "omitido: o builder nao inclui packs genericos de sigpatches; use sys-patch se quiser esse comportamento via upstream oficial"),
-    ("Lockpick_RCM / Locktrick", "omitido: extracao de chaves da console"),
     ("Kefir Updater", "omitido: componente proprio do Kefir"),
     ("Linkalho", "omitido: bypass/vinculacao local de conta"),
     ("ovlEdiZon.ovl", "omitido: overlay de cheats"),
