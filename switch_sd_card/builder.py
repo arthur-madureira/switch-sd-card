@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import shutil
 import tempfile
 from pathlib import Path
@@ -27,6 +28,61 @@ def resolve_default_output_dir(client: UpstreamClient, base_dir: Path | None = N
     atmosphere_spec = next(spec for spec in SUPPORTED_COMPONENTS if spec.repo == ATMOSPHERE_REPO and spec.extract)
     release = client.resolve_release(atmosphere_spec)
     return default_output_path(str(release.get("tag_name") or "atmosphere"), base_dir=base_dir)
+
+
+def get_release_override(spec: AssetSpec, release_overrides: dict[str, str]) -> str | None:
+    return release_overrides.get(spec.display_name) or release_overrides.get(spec.repo)
+
+
+def apply_release_overrides(
+    specs: list[AssetSpec],
+    release_overrides: dict[str, str],
+) -> list[AssetSpec]:
+    updated_specs: list[AssetSpec] = []
+    for spec in specs:
+        override_tag = get_release_override(spec, release_overrides)
+        if override_tag is None:
+            updated_specs.append(spec)
+            continue
+        if spec.release_resolver is not None:
+            raise RuntimeError(
+                f"O componente '{spec.display_name}' usa um resolver customizado e nao aceita override de tag."
+            )
+        updated_specs.append(replace(spec, release_tag=override_tag))
+    return updated_specs
+
+
+def resolve_selected_output_dir(
+    client: UpstreamClient,
+    selected_specs: list[AssetSpec],
+    release_overrides: dict[str, str],
+    base_dir: Path | None = None,
+) -> Path:
+    effective_specs = apply_release_overrides(selected_specs, release_overrides)
+    atmosphere_spec = next(
+        (spec for spec in effective_specs if spec.repo == ATMOSPHERE_REPO and spec.extract),
+        None,
+    )
+    if atmosphere_spec is None:
+        return resolve_default_output_dir(client, base_dir)
+
+    release = client.resolve_release(atmosphere_spec)
+    return default_output_path(str(release.get("tag_name") or "atmosphere"), base_dir=base_dir)
+
+
+def prompt_atmosphere_version(
+    specs: list[AssetSpec],
+    input_fn: Callable[[str], str],
+    output: Callable[[str], None],
+) -> str | None:
+    if not any(spec.repo == ATMOSPHERE_REPO for spec in specs):
+        return None
+
+    output("")
+    output("Versao do Atmosphere")
+    output("Enter = usar a release mais recente.")
+    raw = input_fn("Tag do Atmosphere (ex.: 1.8.0 ou v1.8.0): ").strip()
+    return raw or None
 
 
 def print_component_catalog(
@@ -95,6 +151,7 @@ def build_pack(
 ) -> BuildResult:
     client = client or UpstreamClient()
     readme_section = readme_section or get_readme_section(client)
+    effective_specs = apply_release_overrides(selected_specs, options.release_overrides)
     output_dir = options.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -109,7 +166,7 @@ def build_pack(
             log("")
             log(f"Baixando para {downloads_dir} ...")
 
-        for spec in selected_specs:
+        for spec in effective_specs:
             release = client.resolve_release(spec)
             asset = pick_asset(release, spec)
             asset_name = asset["name"]
@@ -145,7 +202,7 @@ def build_pack(
         if log:
             log("")
             log("Gravando manifesto...")
-        write_manifest(output_dir, readme_section, selected_specs, installed_items, applied_kefir_safe_paths)
+        write_manifest(output_dir, readme_section, effective_specs, installed_items, applied_kefir_safe_paths)
     finally:
         if not options.keep_downloads and downloads_dir.exists():
             shutil.rmtree(downloads_dir, ignore_errors=True)
@@ -153,7 +210,7 @@ def build_pack(
     return BuildResult(
         output_dir=output_dir,
         readme_section=readme_section,
-        selected_specs=selected_specs,
+        selected_specs=effective_specs,
         installed_items=installed_items,
         applied_safe_paths=applied_kefir_safe_paths,
     )

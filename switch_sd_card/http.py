@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -23,6 +24,19 @@ def release_cache_key(spec: AssetSpec) -> str:
     if spec.release_resolver:
         return f"{spec.repo}@resolver:{spec.release_resolver}"
     return f"{spec.repo}@{spec.release_tag}" if spec.release_tag else spec.repo
+
+
+def iter_release_tag_candidates(tag: str) -> tuple[str, ...]:
+    normalized = tag.strip()
+    if not normalized:
+        return ()
+    if normalized.startswith("v"):
+        alternate = normalized.removeprefix("v")
+    else:
+        alternate = f"v{normalized}"
+    if alternate == normalized:
+        return (normalized,)
+    return (normalized, alternate)
 
 
 def pick_asset(release: dict[str, Any], spec: AssetSpec) -> dict[str, Any]:
@@ -79,7 +93,21 @@ class UpstreamClient:
 
     def _fetch_release(self, spec: AssetSpec) -> dict[str, Any]:
         if spec.release_resolver is None:
-            return self.fetch_json(release_api_url(spec))
+            if spec.release_tag is None:
+                return self.fetch_json(release_api_url(spec))
+
+            last_error: urllib.error.HTTPError | None = None
+            for candidate_tag in iter_release_tag_candidates(spec.release_tag):
+                try:
+                    return self.fetch_json(GITHUB_TAG_RELEASE_API.format(repo=spec.repo, tag=candidate_tag))
+                except urllib.error.HTTPError as exc:
+                    if exc.code != 404:
+                        raise
+                    last_error = exc
+
+            if last_error is not None:
+                raise last_error
+            raise RuntimeError(f"Tag de release invalida para {spec.repo}: {spec.release_tag}")
         if spec.release_resolver == "tinfoil_self_installer":
             return self._resolve_tinfoil_self_installer_release()
         raise RuntimeError(f"Resolver de release desconhecido: {spec.release_resolver}")

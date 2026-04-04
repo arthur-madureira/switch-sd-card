@@ -24,6 +24,8 @@ Os scripts na raiz do repositorio sao wrappers finos para manter a compatibilida
 ```powershell
 python .\build_kefir_like_pack.py --list-only
 python .\build_kefir_like_pack.py .\NSW-build
+python .\build_kefir_like_pack.py --atmosphere-version 1.9.0
+python .\build_kefir_like_pack.py --release-tag CTCaer/hekate=v6.4.0
 python .\export_kefir_like_pack_for_aio.py .\NSW-build
 python .\generate_aio_upstream_listing.py
 ```
@@ -37,5 +39,7 @@ python -m unittest discover -s tests
 ## Observacoes
 
 - O builder usa apenas releases oficiais/upstream.
+- O padrao continua sendo sempre a release mais recente de cada componente.
+- O Atmosphere pode ser fixado com `--atmosphere-version`, e qualquer item baseado em tag pode receber override com `--release-tag ALVO=TAG`.
 - O `payload.bin` gerado na raiz aponta para o Hekate.
 - O `hekate_ipl.ini` e ajustado para aguardar `3` segundos e fazer autoboot para `sysNAND + Atmosphere`.

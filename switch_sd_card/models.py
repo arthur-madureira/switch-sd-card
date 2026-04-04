@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -43,6 +43,7 @@ class BuildOptions:
     output_dir: Path
     keep_downloads: bool
     apply_safe_configs: bool
+    release_overrides: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
