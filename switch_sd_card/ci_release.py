@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 from typing import Any
@@ -29,6 +30,8 @@ class PackProfile:
     kefir_ref: str
     zip_name: str
     aio_display_name: str
+    hos_supported: str = ""
+    compatibility_notes: tuple[str, ...] = ()
 
 
 def load_profiles(profiles_path: Path) -> list[PackProfile]:
@@ -39,6 +42,7 @@ def load_profiles(profiles_path: Path) -> list[PackProfile]:
 
     profiles: list[PackProfile] = []
     for entry in entries:
+        notes_raw = entry.get("compatibility_notes") or []
         profiles.append(
             PackProfile(
                 id=str(entry["id"]).strip(),
@@ -48,6 +52,8 @@ def load_profiles(profiles_path: Path) -> list[PackProfile]:
                 kefir_ref=str(entry.get("kefir_ref") or DEFAULT_KEFIR_REF).strip(),
                 zip_name=str(entry["zip_name"]).strip(),
                 aio_display_name=str(entry["aio_display_name"]).strip(),
+                hos_supported=str(entry.get("hos_supported") or "").strip(),
+                compatibility_notes=tuple(str(note).strip() for note in notes_raw if str(note).strip()),
             )
         )
     return profiles
@@ -67,13 +73,73 @@ def build_release_overrides(profile: PackProfile) -> dict[str, str]:
     return overrides
 
 
+def parse_semver_tuple(version_str: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", version_str)
+    return tuple(int(n) for n in nums)
+
+
+def _pick_max_version(candidates: list[str]) -> str | None:
+    if not candidates:
+        return None
+    return max(candidates, key=parse_semver_tuple)
+
+
+def extract_max_hos_from_atmosphere_notes(body: str) -> str | None:
+    matches = re.findall(
+        r"(?:basic\s+)?support\s+was\s+added\s+for\s+(\d+\.\d+\.\d+)",
+        body or "",
+        flags=re.IGNORECASE,
+    )
+    return _pick_max_version(matches)
+
+
+def extract_max_hos_from_hekate_notes(body: str) -> str | None:
+    explicit = re.findall(
+        r"Latest\s+HOS\s+supported:\s*(\d+\.\d+\.\d+)",
+        body or "",
+        flags=re.IGNORECASE,
+    )
+    if explicit:
+        return _pick_max_version(explicit)
+    fallback = re.findall(
+        r"HOS\s+(\d+\.\d+\.\d+)\s+support",
+        body or "",
+        flags=re.IGNORECASE,
+    )
+    return _pick_max_version(fallback)
+
+
+def extract_max_hos_from_mission_control_notes(body: str) -> str | None:
+    matches = re.findall(
+        r"support\s+for\s+firmware\s+(\d+\.\d+\.\d+)",
+        body or "",
+        flags=re.IGNORECASE,
+    )
+    return _pick_max_version(matches)
+
+
+def extract_atmosphere_bundled_versions(asset_name: str) -> tuple[str | None, str | None]:
+    hbl_match = re.search(r"\+hbl-([0-9]+(?:\.[0-9]+)*)", asset_name or "")
+    hbmenu_match = re.search(r"\+hbmenu-([0-9]+(?:\.[0-9]+)*)", asset_name or "")
+    return (
+        hbl_match.group(1) if hbl_match else None,
+        hbmenu_match.group(1) if hbmenu_match else None,
+    )
+
+
+def extract_nyx_version(asset_name: str) -> str | None:
+    match = re.search(r"_Nyx_([0-9]+(?:\.[0-9]+)*)", asset_name or "")
+    return match.group(1) if match else None
+
+
 def resolve_component_versions(
     specs: tuple[AssetSpec, ...] | list[AssetSpec],
     profile: PackProfile,
     client: UpstreamClient,
-) -> list[dict[str, str]]:
+) -> tuple[list[dict[str, str]], dict[str, dict[str, Any]]]:
     effective_specs = apply_release_overrides(list(specs), build_release_overrides(profile))
     resolved: list[dict[str, str]] = []
+    release_metadata: dict[str, dict[str, Any]] = {}
     ref_fragment = sanitize_path_fragment(profile.kefir_ref)
 
     for spec in effective_specs:
@@ -103,6 +169,7 @@ def resolve_component_versions(
 
         release = client.resolve_release(spec)
         asset = pick_asset(release, spec)
+        release_metadata[spec.repo] = release
         resolved.append(
             {
                 "name": spec.display_name,
@@ -113,7 +180,92 @@ def resolve_component_versions(
             }
         )
 
-    return resolved
+    return resolved, release_metadata
+
+
+def _find_item_by_repo(
+    installed_items: list[InstalledItem],
+    repo: str,
+    asset_suffix: str | None = None,
+) -> InstalledItem | None:
+    for item in installed_items:
+        if item.repo != repo:
+            continue
+        if asset_suffix and not item.asset_name.endswith(asset_suffix):
+            continue
+        return item
+    return None
+
+
+def build_compatibility_info(
+    profile: PackProfile,
+    release_metadata: dict[str, dict[str, Any]],
+    installed_items: list[InstalledItem],
+) -> dict[str, Any]:
+    ams_item = _find_item_by_repo(installed_items, ATMOSPHERE_REPO, ".zip")
+    hekate_item = _find_item_by_repo(installed_items, "CTCaer/hekate", ".zip")
+    mc_item = _find_item_by_repo(installed_items, "ndeadly/MissionControl", ".zip")
+    sp_item = _find_item_by_repo(installed_items, "impeeza/sys-patch")
+    nxl_item = _find_item_by_repo(installed_items, "ppkantorski/nx-ovlloader")
+    ovlsys_item = _find_item_by_repo(installed_items, "ppkantorski/ovl-sysmodules")
+    dbi_item = _find_item_by_repo(installed_items, "rashevskyv/DBIPatcher", "DBI.nro")
+    sphaira_item = _find_item_by_repo(installed_items, "ITotalJustice/sphaira")
+    syscon_item = _find_item_by_repo(installed_items, "o0Zz/sys-con")
+
+    ams_body = str((release_metadata.get(ATMOSPHERE_REPO) or {}).get("body") or "")
+    hekate_body = str((release_metadata.get("CTCaer/hekate") or {}).get("body") or "")
+    mc_body = str((release_metadata.get("ndeadly/MissionControl") or {}).get("body") or "")
+
+    atmosphere_hos = extract_max_hos_from_atmosphere_notes(ams_body)
+    hekate_hos = extract_max_hos_from_hekate_notes(hekate_body)
+    mission_control_hos = extract_max_hos_from_mission_control_notes(mc_body)
+
+    hbl_version, hbmenu_version = extract_atmosphere_bundled_versions(ams_item.asset_name if ams_item else "")
+    nyx_version = extract_nyx_version(hekate_item.asset_name if hekate_item else "")
+
+    hos_supported = atmosphere_hos or profile.hos_supported or "desconhecido"
+    alignment_warnings: list[str] = []
+    target_tuple = parse_semver_tuple(hos_supported) if hos_supported != "desconhecido" else ()
+
+    if target_tuple and hekate_hos and parse_semver_tuple(hekate_hos) < target_tuple:
+        alignment_warnings.append(
+            f"hekate ({hekate_item.tag if hekate_item else '?'}) indica suporte HOS ate {hekate_hos}, abaixo de {hos_supported}."
+        )
+    if target_tuple and mission_control_hos and parse_semver_tuple(mission_control_hos) < target_tuple:
+        alignment_warnings.append(
+            f"Mission Control ({mc_item.tag if mc_item else '?'}) indica suporte HOS ate {mission_control_hos}, abaixo de {hos_supported}."
+        )
+
+    return {
+        "hos_supported": hos_supported,
+        "atmosphere_version": ams_item.tag if ams_item else profile.atmosphere_version or "unknown",
+        "atmosphere_hos": atmosphere_hos,
+        "hbl_version": hbl_version,
+        "hbmenu_version": hbmenu_version,
+        "hekate_version": hekate_item.tag if hekate_item else None,
+        "nyx_version": nyx_version,
+        "hekate_hos": hekate_hos,
+        "mission_control_version": mc_item.tag if mc_item else None,
+        "mission_control_hos": mission_control_hos,
+        "sys_patch_version": sp_item.tag if sp_item else None,
+        "nx_ovlloader_version": nxl_item.tag if nxl_item else None,
+        "ovl_sysmodules_version": ovlsys_item.tag if ovlsys_item else None,
+        "dbi_version": dbi_item.tag if dbi_item else None,
+        "sphaira_version": sphaira_item.tag if sphaira_item else None,
+        "sys_con_version": syscon_item.tag if syscon_item else None,
+        "kefir_ref": profile.kefir_ref,
+        "alignment_warnings": alignment_warnings,
+        "notes": list(profile.compatibility_notes),
+    }
+
+
+def build_dynamic_release_title(profile: PackProfile, compatibility: dict[str, Any]) -> str:
+    hos = compatibility.get("hos_supported")
+    ams = compatibility.get("atmosphere_version")
+    hekate = compatibility.get("hekate_version")
+    if hos and hos != "desconhecido" and ams and hekate:
+        return f"Switch SD Pack — HOS ate {hos} (AMS {ams} / hekate {hekate})"
+    return profile.title
 
 
 def compute_versions_fingerprint(
@@ -141,15 +293,52 @@ def compute_versions_fingerprint(
     return hashlib.sha256(encoded).hexdigest()
 
 
-def load_previous_fingerprint(previous_versions_path: Path | None) -> str | None:
+def load_previous_versions(previous_versions_path: Path | None) -> dict[str, Any] | None:
     if previous_versions_path is None or not previous_versions_path.is_file():
         return None
     try:
         payload = json.loads(previous_versions_path.read_text(encoding="utf-8"))
+        return payload if isinstance(payload, dict) else None
     except (OSError, json.JSONDecodeError):
         return None
-    fp = payload.get("fingerprint")
-    return str(fp) if fp else None
+
+
+def compute_component_changes(
+    previous_items: list[dict[str, Any]] | None,
+    current_items: list[InstalledItem],
+) -> list[dict[str, str]]:
+    if not previous_items:
+        return []
+
+    prev_map = {
+        (str(item.get("repo", "")), str(item.get("name", ""))): str(item.get("tag", ""))
+        for item in previous_items
+    }
+    curr_map = {
+        (item.repo, item.name): item.tag
+        for item in current_items
+    }
+
+    changes: list[dict[str, str]] = []
+    for key in sorted(set(prev_map) | set(curr_map)):
+        repo, name = key
+        old_tag = prev_map.get(key)
+        new_tag = curr_map.get(key)
+        if old_tag is None and new_tag is not None:
+            changes.append({"status": "added", "name": name, "repo": repo, "old_tag": "", "new_tag": new_tag})
+        elif new_tag is None and old_tag is not None:
+            changes.append({"status": "removed", "name": name, "repo": repo, "old_tag": old_tag, "new_tag": ""})
+        elif old_tag != new_tag:
+            changes.append(
+                {
+                    "status": "updated",
+                    "name": name,
+                    "repo": repo,
+                    "old_tag": old_tag or "",
+                    "new_tag": new_tag or "",
+                }
+            )
+    return changes
 
 
 def render_release_notes(
@@ -159,27 +348,104 @@ def render_release_notes(
     built_at_utc: str,
     file_count: int,
     zip_size_bytes: int,
+    compatibility: dict[str, Any] | None = None,
+    changes: list[dict[str, str]] | None = None,
+    had_previous_release: bool = False,
 ) -> str:
     direct_url = f"https://github.com/{repo}/releases/download/{profile.release_tag}/{profile.zip_name}"
     aio_url = f"https://github.com/{repo}/releases/download/{profile.release_tag}/aio-switch-updater-custom_packs.json"
     zip_mb = zip_size_bytes / (1024 * 1024)
+    title = build_dynamic_release_title(profile, compatibility) if compatibility else profile.title
 
     lines = [
-        f"## {profile.title}",
+        f"## {title}",
         "",
         f"- **Perfil:** `{profile.id}`",
-        f"- **Atmosphere:** `{profile.atmosphere_version or 'latest'}`",
-        f"- **Kefir ref (configs/Linkalho/scripts):** `{profile.kefir_ref}`",
         f"- **Gerado em (UTC):** `{built_at_utc}`",
         f"- **Arquivos no ZIP:** `{file_count}` ({zip_mb:.1f} MB)",
         f"- **Download direto:** `{profile.zip_name}` ({direct_url})",
         f"- **AIO-Switch-Updater:** `aio-switch-updater-custom_packs.json` ({aio_url})",
         "",
-        "### Componentes incluidos",
-        "",
-        "| Componente | Origem | Versao / Tag | Asset |",
-        "| --- | --- | --- | --- |",
     ]
+
+    if compatibility:
+        hos_supported = compatibility.get("hos_supported") or "desconhecido"
+        ams_ver = compatibility.get("atmosphere_version") or "?"
+        ams_hos = compatibility.get("atmosphere_hos") or hos_supported
+        hbl_ver = compatibility.get("hbl_version") or "?"
+        hbmenu_ver = compatibility.get("hbmenu_version") or "?"
+        hekate_ver = compatibility.get("hekate_version") or "?"
+        nyx_ver = compatibility.get("nyx_version") or "?"
+        hekate_hos = compatibility.get("hekate_hos") or "?"
+        mc_ver = compatibility.get("mission_control_version") or "?"
+        mc_hos = compatibility.get("mission_control_hos") or "?"
+        sp_ver = compatibility.get("sys_patch_version") or "?"
+        nxl_ver = compatibility.get("nx_ovlloader_version") or "?"
+        ovlsys_ver = compatibility.get("ovl_sysmodules_version") or "?"
+        dbi_ver = compatibility.get("dbi_version") or "?"
+        sphaira_ver = compatibility.get("sphaira_version") or "?"
+        syscon_ver = compatibility.get("sys_con_version") or "?"
+        warnings = compatibility.get("alignment_warnings") or []
+        notes = compatibility.get("notes") or []
+
+        lines.extend(
+            [
+                "### Compatibilidade",
+                "",
+                "| Item | Detalhes |",
+                "| --- | --- |",
+                f"| **Firmware (HOS) suportado** | ate **`{hos_supported}`** |",
+                f"| **Atmosphere** | `{ams_ver}` (`hbl {hbl_ver}`, `hbmenu {hbmenu_ver}`) — suporte HOS ate `{ams_hos}` |",
+                f"| **Bootloader** | `hekate {hekate_ver}` + `Nyx {nyx_ver}` — suporte HOS ate `{hekate_hos}` (`payload.bin` na raiz + `hekate_ipl.ini` com autoboot 3s) |",
+                f"| **Mission Control** | `{mc_ver}` — suporte HOS ate `{mc_hos}` |",
+                f"| **Patches / Overlays / Apps** | `sys-patch {sp_ver}`, `ppkantorski/nx-ovlloader {nxl_ver}`, `ppkantorski/ovl-sysmodules {ovlsys_ver}`, `DBI {dbi_ver}` (PT-BR ativo + EN), `Sphaira {sphaira_ver}`, `sys-con {syscon_ver}` |",
+                f"| **Referencia Kefir** | tag `{compatibility.get('kefir_ref')}` (configs neutras, Linkalho e scripts do Uberhand) |",
+                "",
+            ]
+        )
+        if warnings:
+            lines.append("> **Avisos de alinhamento:**")
+            for warning in warnings:
+                lines.append(f"> - {warning}")
+            lines.append("")
+        else:
+            lines.append(f"> Todos os componentes criticos alinhados para **HOS ate `{hos_supported}`**.")
+            lines.append("")
+
+        if notes:
+            for note in notes:
+                lines.append(f"- {note}")
+            lines.append("")
+
+    if changes:
+        lines.extend(["### Alteracoes desde a release anterior", ""])
+        for change in changes:
+            status = change["status"]
+            if status == "updated":
+                lines.append(f"- **Atualizado:** {change['name']} (`{change['old_tag']}` -> `{change['new_tag']}`)")
+            elif status == "added":
+                lines.append(f"- **Adicionado:** {change['name']} (`{change['new_tag']}`)")
+            elif status == "removed":
+                lines.append(f"- **Removido:** {change['name']} (`{change['old_tag']}`)")
+        lines.append("")
+    elif had_previous_release:
+        lines.extend(
+            [
+                "### Alteracoes desde a release anterior",
+                "",
+                "- Rebuild forcado ou metadados atualizados (sem alteracoes de versao nos componentes).",
+                "",
+            ]
+        )
+
+    lines.extend(
+        [
+            "### Componentes incluidos",
+            "",
+            "| Componente | Origem | Versao / Tag | Asset |",
+            "| --- | --- | --- | --- |",
+        ]
+    )
     for item in installed_items:
         lines.append(f"| {item.name} | `{item.repo}` | `{item.tag}` | `{item.asset_name}` |")
 
@@ -210,9 +476,10 @@ def run_ci_release(
     client: UpstreamClient | None = None,
 ) -> dict[str, Any]:
     client = client or UpstreamClient()
-    resolved_items = resolve_component_versions(SUPPORTED_COMPONENTS, profile, client)
+    resolved_items, release_metadata = resolve_component_versions(SUPPORTED_COMPONENTS, profile, client)
     fingerprint = compute_versions_fingerprint(profile, resolved_items)
-    previous_fp = load_previous_fingerprint(previous_versions_file)
+    previous_payload = load_previous_versions(previous_versions_file)
+    previous_fp = str(previous_payload.get("fingerprint")) if previous_payload and previous_payload.get("fingerprint") else None
 
     if previous_fp == fingerprint and not force:
         print(f"Nenhuma atualizacao upstream detectada para {profile.id}.")
@@ -243,6 +510,11 @@ def run_ci_release(
         log=print,
     )
 
+    compatibility = build_compatibility_info(profile, release_metadata, build_result.installed_items)
+    release_title = build_dynamic_release_title(profile, compatibility)
+    previous_items = previous_payload.get("items") if previous_payload else None
+    changes = compute_component_changes(previous_items, build_result.installed_items)
+
     zip_path = output_dir / profile.zip_name
     file_count, _total_uncompressed = create_zip(pack_dir, zip_path)
     zip_size_bytes = zip_path.stat().st_size
@@ -259,11 +531,12 @@ def run_ci_release(
     versions_payload = {
         "profile_id": profile.id,
         "release_tag": profile.release_tag,
-        "title": profile.title,
+        "title": release_title,
         "atmosphere_version": profile.atmosphere_version or "latest",
         "kefir_ref": profile.kefir_ref,
         "built_at_utc": built_at_utc,
         "fingerprint": fingerprint,
+        "compatibility": compatibility,
         "items": [
             {
                 "name": item.name,
@@ -286,6 +559,9 @@ def run_ci_release(
             built_at_utc=built_at_utc,
             file_count=file_count,
             zip_size_bytes=zip_size_bytes,
+            compatibility=compatibility,
+            changes=changes,
+            had_previous_release=previous_payload is not None,
         ),
         encoding="utf-8",
     )
@@ -295,7 +571,7 @@ def run_ci_release(
     result_outputs = {
         "changed": "true",
         "release_tag": profile.release_tag,
-        "release_title": profile.title,
+        "release_title": release_title,
         "fingerprint": fingerprint,
         "zip_path": str(zip_path),
         "manifest_path": str(manifest_dst),

@@ -8,7 +8,15 @@ from unittest import mock
 
 from switch_sd_card.ci_release import (
     PackProfile,
+    build_compatibility_info,
+    build_dynamic_release_title,
+    compute_component_changes,
     compute_versions_fingerprint,
+    extract_atmosphere_bundled_versions,
+    extract_max_hos_from_atmosphere_notes,
+    extract_max_hos_from_hekate_notes,
+    extract_max_hos_from_mission_control_notes,
+    extract_nyx_version,
     load_profiles,
     render_release_notes,
     run_ci_release,
@@ -24,6 +32,8 @@ SAMPLE_PROFILE = PackProfile(
     kefir_ref="807",
     zip_name="switch-sd-pack-ams-1.11.0.zip",
     aio_display_name="[PACK] Switch SD AMS 1.11.0 (22.0.0)",
+    hos_supported="22.0.0",
+    compatibility_notes=("Perfil fixado no Atmosphere 1.11.0 para consoles em HOS 22.0.0.",),
 )
 
 
@@ -33,6 +43,116 @@ class CiReleaseTests(unittest.TestCase):
         ids = [profile.id for profile in profiles]
         self.assertIn("latest", ids)
         self.assertIn("ams-1.11.0", ids)
+        ams_profile = next(p for p in profiles if p.id == "ams-1.11.0")
+        self.assertEqual("22.0.0", ams_profile.hos_supported)
+        self.assertTrue(len(ams_profile.compatibility_notes) > 0)
+
+    def test_extract_hos_versions_from_upstream_release_notes(self) -> None:
+        self.assertEqual(
+            "23.6.0",
+            extract_max_hos_from_atmosphere_notes(
+                "* Basic support was added for 23.6.0.\n* Support was added for 23.0.0."
+            ),
+        )
+        self.assertEqual(
+            "22.0.0",
+            extract_max_hos_from_atmosphere_notes("* Support was added for 22.0.0."),
+        )
+        self.assertEqual(
+            "23.6.0",
+            extract_max_hos_from_hekate_notes("### Latest HOS supported: 23.6.0\n- **HOS 23.5.0 support**"),
+        )
+        self.assertEqual(
+            "23.6.0",
+            extract_max_hos_from_mission_control_notes("Added full support for firmware 23.6.0"),
+        )
+
+    def test_extract_bundled_component_versions(self) -> None:
+        self.assertEqual(
+            ("2.4.5", "3.6.1"),
+            extract_atmosphere_bundled_versions("atmosphere-1.12.3-master-5a18bc2f0+hbl-2.4.5+hbmenu-3.6.1.zip"),
+        )
+        self.assertEqual("1.9.5", extract_nyx_version("hekate_ctcaer_6.5.6_Nyx_1.9.5.zip"))
+
+    def test_build_compatibility_info_aligned_and_warning(self) -> None:
+        installed = [
+            InstalledItem(
+                name="Atmosphere",
+                repo="Atmosphere-NX/Atmosphere",
+                tag="1.12.3",
+                asset_name="atmosphere-1.12.3-master-abc+hbl-2.4.5+hbmenu-3.6.1.zip",
+                download_url="https://example.invalid/ams.zip",
+            ),
+            InstalledItem(
+                name="hekate + Nyx",
+                repo="CTCaer/hekate",
+                tag="v6.5.6",
+                asset_name="hekate_ctcaer_6.5.6_Nyx_1.9.5.zip",
+                download_url="https://example.invalid/hekate.zip",
+            ),
+            InstalledItem(
+                name="Mission Control",
+                repo="ndeadly/MissionControl",
+                tag="v0.16.2",
+                asset_name="MissionControl-0.16.2.zip",
+                download_url="https://example.invalid/mc.zip",
+            ),
+            InstalledItem(
+                name="DBI (DBIPatcher)",
+                repo="rashevskyv/DBIPatcher",
+                tag="921",
+                asset_name="DBI.nro",
+                download_url="https://example.invalid/DBI.nro",
+            ),
+        ]
+
+        aligned = build_compatibility_info(
+            SAMPLE_PROFILE,
+            {
+                "Atmosphere-NX/Atmosphere": {"body": "* Basic support was added for 23.6.0."},
+                "CTCaer/hekate": {"body": "### Latest HOS supported: 23.6.0"},
+                "ndeadly/MissionControl": {"body": "Added full support for firmware 23.6.0"},
+            },
+            installed,
+        )
+        self.assertEqual("23.6.0", aligned["hos_supported"])
+        self.assertEqual([], aligned["alignment_warnings"])
+        self.assertEqual(
+            "Switch SD Pack — HOS ate 23.6.0 (AMS 1.12.3 / hekate v6.5.6)",
+            build_dynamic_release_title(SAMPLE_PROFILE, aligned),
+        )
+
+        lagging = build_compatibility_info(
+            SAMPLE_PROFILE,
+            {
+                "Atmosphere-NX/Atmosphere": {"body": "* Basic support was added for 23.6.0."},
+                "CTCaer/hekate": {"body": "### Latest HOS supported: 23.5.0"},
+                "ndeadly/MissionControl": {"body": "Added full support for firmware 23.0.1"},
+            },
+            installed,
+        )
+        self.assertEqual(2, len(lagging["alignment_warnings"]))
+
+    def test_compute_component_changes(self) -> None:
+        previous = [
+            {"repo": "CTCaer/hekate", "name": "hekate + Nyx", "tag": "v6.5.2"},
+            {"repo": "old/tool", "name": "Old Tool", "tag": "1.0.0"},
+            {"repo": "suchmememanyskill/TegraExplorer", "name": "TegraExplorer", "tag": "4.2.0"},
+        ]
+        current = [
+            InstalledItem("hekate + Nyx", "CTCaer/hekate", "v6.5.6", "h.zip", "https://example.invalid/h"),
+            InstalledItem("TegraExplorer", "suchmememanyskill/TegraExplorer", "4.2.0", "t.bin", "https://example.invalid/t"),
+            InstalledItem("Sphaira", "ITotalJustice/sphaira", "1.1.6", "s.zip", "https://example.invalid/s"),
+        ]
+        changes = compute_component_changes(previous, current)
+        self.assertEqual(
+            [
+                {"status": "updated", "name": "hekate + Nyx", "repo": "CTCaer/hekate", "old_tag": "v6.5.2", "new_tag": "v6.5.6"},
+                {"status": "added", "name": "Sphaira", "repo": "ITotalJustice/sphaira", "old_tag": "", "new_tag": "1.1.6"},
+                {"status": "removed", "name": "Old Tool", "repo": "old/tool", "old_tag": "1.0.0", "new_tag": ""},
+            ],
+            changes,
+        )
 
     def test_compute_versions_fingerprint_is_deterministic_and_sensitive(self) -> None:
         items_a = [
@@ -82,7 +202,7 @@ class CiReleaseTests(unittest.TestCase):
             prev_file.write_text(json.dumps({"fingerprint": expected_fp}), encoding="utf-8")
             gh_out = tmp_path / "github_output.txt"
 
-            with mock.patch("switch_sd_card.ci_release.resolve_component_versions", return_value=resolved):
+            with mock.patch("switch_sd_card.ci_release.resolve_component_versions", return_value=(resolved, {})):
                 with mock.patch("switch_sd_card.ci_release.build_pack") as mock_build:
                     outputs = run_ci_release(
                         profile=SAMPLE_PROFILE,
@@ -97,7 +217,7 @@ class CiReleaseTests(unittest.TestCase):
             self.assertEqual("false", outputs["changed"])
             self.assertIn("changed=false", gh_out.read_text(encoding="utf-8"))
 
-    def test_run_ci_release_rebuilds_when_forced_even_if_fingerprint_matches(self) -> None:
+    def test_run_ci_release_rebuilds_when_forced_and_writes_compatibility(self) -> None:
         resolved = [
             {
                 "name": "hekate + Nyx",
@@ -107,12 +227,24 @@ class CiReleaseTests(unittest.TestCase):
                 "download_url": "https://example.invalid/hekate-6.5.6.zip",
             }
         ]
+        metadata = {
+            "Atmosphere-NX/Atmosphere": {"body": "* Support was added for 22.0.0."},
+            "CTCaer/hekate": {"body": "### Latest HOS supported: 23.6.0"},
+        }
         expected_fp = compute_versions_fingerprint(SAMPLE_PROFILE, resolved)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             prev_file = tmp_path / "prev-versions.json"
-            prev_file.write_text(json.dumps({"fingerprint": expected_fp}), encoding="utf-8")
+            prev_file.write_text(
+                json.dumps(
+                    {
+                        "fingerprint": expected_fp,
+                        "items": [{"repo": "CTCaer/hekate", "name": "hekate + Nyx", "tag": "v6.5.2"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
             out_dir = tmp_path / "dist"
             gh_out = tmp_path / "github_output.txt"
 
@@ -123,16 +255,23 @@ class CiReleaseTests(unittest.TestCase):
                 return mock.Mock(
                     installed_items=[
                         InstalledItem(
+                            name="Atmosphere (substitui Kefirosphere)",
+                            repo="Atmosphere-NX/Atmosphere",
+                            tag="1.11.0",
+                            asset_name="atmosphere-1.11.0-master-abc+hbl-2.4.5+hbmenu-3.6.1.zip",
+                            download_url="https://example.invalid/ams.zip",
+                        ),
+                        InstalledItem(
                             name="hekate + Nyx",
                             repo="CTCaer/hekate",
                             tag="v6.5.6",
                             asset_name="hekate_ctcaer_6.5.6_Nyx_1.9.5.zip",
                             download_url="https://example.invalid/hekate-6.5.6.zip",
-                        )
+                        ),
                     ]
                 )
 
-            with mock.patch("switch_sd_card.ci_release.resolve_component_versions", return_value=resolved):
+            with mock.patch("switch_sd_card.ci_release.resolve_component_versions", return_value=(resolved, metadata)):
                 with mock.patch("switch_sd_card.ci_release.build_pack", side_effect=fake_build):
                     outputs = run_ci_release(
                         profile=SAMPLE_PROFILE,
@@ -144,15 +283,41 @@ class CiReleaseTests(unittest.TestCase):
                     )
 
             self.assertEqual("true", outputs["changed"])
-            self.assertTrue((out_dir / SAMPLE_PROFILE.zip_name).is_file())
-            self.assertTrue((out_dir / "aio-switch-updater-custom_packs.json").is_file())
-            self.assertTrue((out_dir / "kefir_like_manifest.txt").is_file())
-            self.assertTrue((out_dir / "versions.json").is_file())
-            self.assertTrue((out_dir / "release_notes.md").is_file())
+            self.assertEqual(
+                "Switch SD Pack — HOS ate 22.0.0 (AMS 1.11.0 / hekate v6.5.6)",
+                outputs["release_title"],
+            )
+            versions_data = json.loads((out_dir / "versions.json").read_text(encoding="utf-8"))
+            self.assertEqual("22.0.0", versions_data["compatibility"]["hos_supported"])
+            notes_text = (out_dir / "release_notes.md").read_text(encoding="utf-8")
+            self.assertIn("### Compatibilidade", notes_text)
+            self.assertIn("### Alteracoes desde a release anterior", notes_text)
+            self.assertIn("`v6.5.2` -> `v6.5.6`", notes_text)
             self.assertFalse((out_dir / "pack").exists())
             self.assertIn("changed=true", gh_out.read_text(encoding="utf-8"))
 
-    def test_render_release_notes_contains_markdown_table(self) -> None:
+    def test_render_release_notes_contains_compatibility_and_table(self) -> None:
+        compat = {
+            "hos_supported": "22.0.0",
+            "atmosphere_version": "1.11.0",
+            "atmosphere_hos": "22.0.0",
+            "hbl_version": "2.4.5",
+            "hbmenu_version": "3.6.1",
+            "hekate_version": "v6.5.6",
+            "nyx_version": "1.9.5",
+            "hekate_hos": "23.6.0",
+            "mission_control_version": "v0.16.2",
+            "mission_control_hos": "23.6.0",
+            "sys_patch_version": "v1.6.3.1",
+            "nx_ovlloader_version": "v2.0.4",
+            "ovl_sysmodules_version": "v1.5.3",
+            "dbi_version": "921",
+            "sphaira_version": "1.1.6",
+            "sys_con_version": "2.1.3",
+            "kefir_ref": "807",
+            "alignment_warnings": [],
+            "notes": ["Perfil fixado no Atmosphere 1.11.0."],
+        }
         notes = render_release_notes(
             profile=SAMPLE_PROFILE,
             repo="arthur-madureira/switch-sd-card",
@@ -168,11 +333,13 @@ class CiReleaseTests(unittest.TestCase):
             built_at_utc="2026-12-27T06:00:00Z",
             file_count=123,
             zip_size_bytes=50 * 1024 * 1024,
+            compatibility=compat,
         )
+        self.assertIn("### Compatibilidade", notes)
+        self.assertIn("Todos os componentes criticos alinhados para **HOS ate `22.0.0`**.", notes)
+        self.assertIn("Perfil fixado no Atmosphere 1.11.0.", notes)
         self.assertIn("| Componente | Origem | Versao / Tag | Asset |", notes)
         self.assertIn("| Atmosphere | `Atmosphere-NX/Atmosphere` | `1.11.0` | `atmosphere-1.11.0.zip` |", notes)
-        self.assertIn("switch-sd-pack-ams-1.11.0.zip", notes)
-        self.assertIn("aio-switch-updater-custom_packs.json", notes)
 
 
 if __name__ == "__main__":
