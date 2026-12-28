@@ -162,7 +162,7 @@ def build_pack(
 
     installed_items: list[InstalledItem] = []
     applied_kefir_safe_paths: list[str] = []
-    kefir_source_root: Path | None = None
+    kefir_source_roots: dict[str, Path] = {}
 
     try:
         if log:
@@ -177,18 +177,27 @@ def build_pack(
                 continue
 
             if spec.repo_copy_specs:
-                if kefir_source_root is None:
-                    kefir_source_root = prepare_kefir_repo_snapshot(downloads_dir, client, kefir_ref=kefir_ref)
-                applied_paths = install_repo_copy_specs(output_dir, kefir_source_root, spec.repo_copy_specs)
+                target_ref = spec.release_tag or kefir_ref
+                if target_ref not in kefir_source_roots:
+                    kefir_source_roots[target_ref] = prepare_kefir_repo_snapshot(
+                        downloads_dir,
+                        client,
+                        kefir_ref=target_ref,
+                    )
+                applied_paths = install_repo_copy_specs(
+                    output_dir,
+                    kefir_source_roots[target_ref],
+                    spec.repo_copy_specs,
+                )
                 if log:
                     log(f"  - {spec.display_name}: {', '.join(applied_paths)}")
                 installed_items.append(
                     InstalledItem(
                         name=spec.display_name,
                         repo=spec.repo,
-                        tag=spec.release_tag or kefir_ref,
-                        asset_name=f"kefir-{sanitize_path_fragment(kefir_ref)}.zip",
-                        download_url=kefir_archive_url(kefir_ref),
+                        tag=target_ref,
+                        asset_name=f"kefir-{sanitize_path_fragment(target_ref)}.zip",
+                        download_url=kefir_archive_url(target_ref),
                     )
                 )
                 continue

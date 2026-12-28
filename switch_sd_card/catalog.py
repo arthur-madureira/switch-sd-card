@@ -173,18 +173,26 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         ),
     ),
     AssetSpec(
-        repo="efosamark/Uberhand-Overlay",
-        display_name="Uberhand",
-        exact_name="ovlmenu.ovl",
-        install_to=("switch/.overlays/ovlmenu.ovl",),
-        readme_matches=("Uberhand",),
-        notes=("Instala o overlay base upstream. Para os scripts customizados do Kefir, selecione o componente dedicado.",),
+        repo="ppkantorski/Ultrahand-Overlay",
+        display_name="Ultrahand Overlay",
+        exact_name="sdout.zip",
+        extract=True,
+        readme_matches=("Ultrahand", "Uberhand"),
+        notes=(
+            "Substitui o Uberhand pelo Ultrahand (compativel com libultrahand e HOS 21/22/23+), incluindo temas, sons e idiomas em config/ultrahand/.",
+        ),
     ),
     AssetSpec(
         repo="rashevskyv/kefir",
-        display_name="Scripts do Uberhand do Kefir",
-        notes=("Copia os scripts/pacotes customizados do Uberhand distribuidos pelo repositorio do Kefir.",),
-        repo_copy_specs=(RepoCopySpec("config/uberhand/packages", "config/uberhand/packages", is_dir=True),),
+        display_name="Pacotes e config do Ultrahand (Kefir)",
+        release_tag="master",
+        notes=(
+            "Instala o pacote Semi-Stock/Reboot/Shutdown em switch/.packages/package.ini e config/ultrahand/config.ini do Kefir 3.",
+        ),
+        repo_copy_specs=(
+            RepoCopySpec("switch/.packages/package.ini", "switch/.packages/package.ini"),
+            RepoCopySpec("config/ultrahand/config.ini", "config/ultrahand/config.ini"),
+        ),
     ),
     AssetSpec(
         repo="ppkantorski/nx-ovlloader",
@@ -209,6 +217,41 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         readme_matches=("ovlSysmodules.ovl",),
         notes=("Fork mantido com libultrahand compativel com HOS 21/22+.",),
     ),
+    AssetSpec(
+        repo="aoihera/NX-Activity-Log",
+        display_name="NX-Activity-Log",
+        prefix="NX-Activity-Log",
+        suffix=".zip",
+        extract=True,
+        readme_matches=("NX-Activity-Log",),
+        notes=("Extrai switch/NX-Activity-Log/NX-Activity-Log.nro.",),
+    ),
+    AssetSpec(
+        repo="switch-sd-card/atmosphere-config",
+        display_name="Configs ajustadas do Atmosphere (system_settings.ini e override_config.ini)",
+        generator="atmosphere_tuned_configs",
+        notes=(
+            "Configura cheats desativados por padrao com salvamento de toggles, auto-reboot em 5s apos fatal, bloqueio OLSC, Album abrindo normalmente sem modo applet e R + qualquer jogo/app abrindo hbmenu em Full RAM.",
+        ),
+    ),
+    AssetSpec(
+        repo="rashevskyv/kefir",
+        display_name="Patches exefs_patches extras (Kefir)",
+        release_tag="master",
+        notes=(
+            "Inclui nfim_ctest, SaltyNX_Fixes, disable_ca_verification, nim_browser_check, disable_remap_dialog, capsrv_debug, vi_debug e am_dev_function.",
+        ),
+        repo_copy_specs=(
+            RepoCopySpec("atmosphere/exefs_patches/nfim_ctest", "atmosphere/exefs_patches/nfim_ctest", is_dir=True),
+            RepoCopySpec("atmosphere/exefs_patches/SaltyNX_Fixes", "atmosphere/exefs_patches/SaltyNX_Fixes", is_dir=True),
+            RepoCopySpec("atmosphere/exefs_patches/disable_ca_verification", "atmosphere/exefs_patches/disable_ca_verification", is_dir=True),
+            RepoCopySpec("atmosphere/exefs_patches/nim_browser_check", "atmosphere/exefs_patches/nim_browser_check", is_dir=True),
+            RepoCopySpec("atmosphere/exefs_patches/disable_remap_dialog", "atmosphere/exefs_patches/disable_remap_dialog", is_dir=True),
+            RepoCopySpec("atmosphere/exefs_patches/capsrv_debug", "atmosphere/exefs_patches/capsrv_debug", is_dir=True),
+            RepoCopySpec("atmosphere/exefs_patches/vi_debug", "atmosphere/exefs_patches/vi_debug", is_dir=True),
+            RepoCopySpec("atmosphere/exefs_patches/am_dev_function", "atmosphere/exefs_patches/am_dev_function", is_dir=True),
+        ),
+    ),
 )
 
 
@@ -229,7 +272,6 @@ KEFIR_SAFE_COPY_SPECS: tuple[RepoCopySpec, ...] = (
     ),
     RepoCopySpec("config/sphaira/config.ini", "config/sphaira/config.ini"),
     RepoCopySpec("config/sys-con", "config/sys-con", is_dir=True, overwrite_existing=False),
-    RepoCopySpec("config/uberhand/config.ini", "config/uberhand/config.ini"),
 )
 
 

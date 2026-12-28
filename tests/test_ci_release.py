@@ -309,11 +309,13 @@ class CiReleaseTests(unittest.TestCase):
             "mission_control_version": "v0.16.2",
             "mission_control_hos": "23.6.0",
             "sys_patch_version": "v1.6.3.1",
+            "ultrahand_version": "v2.6.5",
             "nx_ovlloader_version": "v2.0.4",
             "ovl_sysmodules_version": "v1.5.3",
             "dbi_version": "921",
             "sphaira_version": "1.1.6",
             "sys_con_version": "2.1.3",
+            "nx_activity_log_version": "1.1.0",
             "kefir_ref": "807",
             "alignment_warnings": [],
             "notes": ["Perfil fixado no Atmosphere 1.11.0."],
@@ -336,6 +338,9 @@ class CiReleaseTests(unittest.TestCase):
             compatibility=compat,
         )
         self.assertIn("### Compatibilidade", notes)
+        self.assertIn("Ultrahand v2.6.5", notes)
+        self.assertIn("NX-Activity-Log 1.1.0", notes)
+        self.assertIn("override_config.ini", notes)
         self.assertIn("Todos os componentes criticos alinhados para **HOS ate `22.0.0`**.", notes)
         self.assertIn("Perfil fixado no Atmosphere 1.11.0.", notes)
         self.assertIn("| Componente | Origem | Versao / Tag | Asset |", notes)

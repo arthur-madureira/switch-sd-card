@@ -4,10 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from switch_sd_card.catalog import KEFIR_SAFE_COPY_SPECS, SUPPORTED_COMPONENTS
 from switch_sd_card.constants import kefir_archive_url, kefir_readme_url
+from switch_sd_card.generated import generate_atmosphere_tuned_configs
 from switch_sd_card.http import UpstreamClient
 from switch_sd_card.installer import copy_repo_entry
-from switch_sd_card.models import RepoCopySpec
+from switch_sd_card.models import AssetSpec, RepoCopySpec
 
 
 class FakeSpaUpstreamClient(UpstreamClient):
@@ -108,6 +110,57 @@ class CompatUpdateTests(unittest.TestCase):
                 "extra",
                 (dst_root / "config" / "sys-con" / "nested" / "extra.ini").read_text(encoding="utf-8"),
             )
+
+    def test_generate_atmosphere_tuned_configs_writes_expected_ini_files(self) -> None:
+        spec = AssetSpec(
+            repo="switch-sd-card/atmosphere-config",
+            display_name="Configs ajustadas do Atmosphere",
+            generator="atmosphere_tuned_configs",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            item = generate_atmosphere_tuned_configs(root, root, spec)
+
+            self.assertEqual("built-in", item.tag)
+            sys_settings = (root / "atmosphere" / "config" / "system_settings.ini").read_text(encoding="utf-8")
+            override_cfg = (root / "atmosphere" / "config" / "override_config.ini").read_text(encoding="utf-8")
+
+            self.assertIn("dmnt_cheats_enabled_by_default = u8!0x0", sys_settings)
+            self.assertIn("dmnt_always_save_cheat_toggles = u8!0x1", sys_settings)
+            self.assertIn("fatal_auto_reboot_interval = u64!5000", sys_settings)
+            self.assertIn("enable_olsc_communication_block = u8!0x1", sys_settings)
+
+            self.assertIn("program_id_0=010000000000100D", override_cfg)
+            self.assertIn("override_key_0=R", override_cfg)
+            self.assertIn("override_any_app=true", override_cfg)
+            self.assertIn("override_any_app_key=R", override_cfg)
+
+    def test_catalog_replaces_uberhand_with_ultrahand_and_adds_extras(self) -> None:
+        repos = {spec.repo for spec in SUPPORTED_COMPONENTS}
+        self.assertIn("ppkantorski/Ultrahand-Overlay", repos)
+        self.assertIn("aoihera/NX-Activity-Log", repos)
+        self.assertIn("switch-sd-card/atmosphere-config", repos)
+        self.assertNotIn("efosamark/Uberhand-Overlay", repos)
+
+        patch_spec = next(
+            spec for spec in SUPPORTED_COMPONENTS if spec.display_name == "Patches exefs_patches extras (Kefir)"
+        )
+        self.assertEqual("master", patch_spec.release_tag)
+        patch_dests = {rc.dest_rel for rc in patch_spec.repo_copy_specs}
+        for folder in (
+            "nfim_ctest",
+            "SaltyNX_Fixes",
+            "disable_ca_verification",
+            "nim_browser_check",
+            "disable_remap_dialog",
+            "capsrv_debug",
+            "vi_debug",
+            "am_dev_function",
+        ):
+            self.assertIn(f"atmosphere/exefs_patches/{folder}", patch_dests)
+
+        safe_dests = {rc.dest_rel for rc in KEFIR_SAFE_COPY_SPECS}
+        self.assertNotIn("config/uberhand/config.ini", safe_dests)
 
 
 if __name__ == "__main__":

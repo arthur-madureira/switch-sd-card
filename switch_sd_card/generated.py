@@ -174,8 +174,56 @@ def generate_amiiboapi_emuiibo_full_set(
     )
 
 
+ATMOSPHERE_SYSTEM_SETTINGS_INI = """[atmosphere]
+dmnt_cheats_enabled_by_default = u8!0x0
+dmnt_always_save_cheat_toggles = u8!0x1
+fatal_auto_reboot_interval = u64!5000
+
+[olsc]
+enable_olsc_communication_block = u8!0x1
+"""
+
+ATMOSPHERE_OVERRIDE_CONFIG_INI = """[hbl_config]
+; Album (010000000000100D): abrir normalmente abre o Album (sem modo applet).
+; Segurar R ao abrir o Album ainda abre o hbmenu em modo applet se necessario.
+program_id_0=010000000000100D
+override_address_space=39_bit
+override_key_0=R
+
+; Segurar R ao abrir qualquer jogo/aplicativo abre o hbmenu em modo completo (Full RAM, sem modo applet).
+override_any_app=true
+override_any_app_key=R
+override_any_app_address_space=39_bit
+path=atmosphere/hbl.nsp
+
+[default_config]
+override_key=!L
+cheat_enable_key=L
+"""
+
+
+def generate_atmosphere_tuned_configs(
+    output_dir: Path,
+    downloads_dir: Path,
+    spec: AssetSpec,
+) -> InstalledItem:
+    del downloads_dir
+    config_dir = output_dir / "atmosphere" / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "system_settings.ini").write_text(ATMOSPHERE_SYSTEM_SETTINGS_INI, encoding="utf-8")
+    (config_dir / "override_config.ini").write_text(ATMOSPHERE_OVERRIDE_CONFIG_INI, encoding="utf-8")
+    return InstalledItem(
+        name=spec.display_name,
+        repo=spec.repo,
+        tag="built-in",
+        asset_name="system_settings.ini + override_config.ini",
+        download_url="local://atmosphere_tuned_configs",
+    )
+
+
 GENERATED_COMPONENTS = {
     "amiiboapi_emuiibo_full_set": generate_amiiboapi_emuiibo_full_set,
+    "atmosphere_tuned_configs": generate_atmosphere_tuned_configs,
 }
 
 

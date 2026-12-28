@@ -12,7 +12,9 @@
       "compatibility_notes": [
         "Sempre atualize tambem o payload.bin/fusee.bin no seu dongle ou injetor RCM.",
         "Antes de extrair sobre uma instalacao antiga, limpe /atmosphere/contents/ antigo para evitar conflitos de sysmodules.",
-        "DBI 921+ usa traducao externa: translation_ptbr.bin ja vai ativo em switch/DBI/translation.bin (com translation_en.bin ao lado)."
+        "DBI 921+ usa traducao externa: translation_ptbr.bin ja vai ativo em switch/DBI/translation.bin (com translation_en.bin ao lado).",
+        "Ultrahand Overlay substitui o Uberhand; use L + D-Pad Baixo + R3 para abrir o menu de overlays.",
+        "override_config.ini: Album abre normalmente (sem modo applet); segure R ao abrir qualquer jogo/app para abrir o hbmenu em Full RAM (ou R no Album para applet mode)."
       ]
     },
     {
@@ -27,7 +29,8 @@
       "compatibility_notes": [
         "Perfil fixado no Atmosphere 1.11.0 para consoles em HOS 22.0.0.",
         "O pool de memoria para sysmodules no AMS 1.11.0 e mais apertado que no 1.12+; se necessario, desative sysmodules nao usados pelo ovlSysmodules.ovl.",
-        "Inclui ppkantorski/nx-ovlloader e ppkantorski/ovl-sysmodules (compativeis com HOS 21/22+), sys-patch com am_homebrew_fix_22.0.0+ e Mission Control com correcao de offsets bluetooth 22.x.",
+        "Inclui Ultrahand Overlay, ppkantorski/nx-ovlloader e ppkantorski/ovl-sysmodules (compativeis com HOS 21/22+), NX-Activity-Log, sys-patch com am_homebrew_fix_22.0.0+ e Mission Control com correcao de offsets bluetooth 22.x.",
+        "override_config.ini: Album abre normalmente (sem modo applet); segure R ao abrir qualquer jogo/app para abrir o hbmenu em Full RAM (ou R no Album para applet mode).",
         "Antes de extrair sobre uma instalacao antiga, limpe /atmosphere/contents/ antigo e mantenha payload.bin atualizado."
       ]
     }

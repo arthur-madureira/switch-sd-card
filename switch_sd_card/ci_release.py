@@ -140,10 +140,20 @@ def resolve_component_versions(
     effective_specs = apply_release_overrides(list(specs), build_release_overrides(profile))
     resolved: list[dict[str, str]] = []
     release_metadata: dict[str, dict[str, Any]] = {}
-    ref_fragment = sanitize_path_fragment(profile.kefir_ref)
 
     for spec in effective_specs:
         if spec.generator is not None:
+            if spec.generator == "atmosphere_tuned_configs":
+                resolved.append(
+                    {
+                        "name": spec.display_name,
+                        "repo": spec.repo,
+                        "tag": "built-in",
+                        "asset_name": "system_settings.ini + override_config.ini",
+                        "download_url": "local://atmosphere_tuned_configs",
+                    }
+                )
+                continue
             resolved.append(
                 {
                     "name": spec.display_name,
@@ -156,13 +166,15 @@ def resolve_component_versions(
             continue
 
         if spec.repo_copy_specs:
+            target_ref = spec.release_tag or profile.kefir_ref
+            target_fragment = sanitize_path_fragment(target_ref)
             resolved.append(
                 {
                     "name": spec.display_name,
                     "repo": spec.repo,
-                    "tag": spec.release_tag or profile.kefir_ref,
-                    "asset_name": f"kefir-{ref_fragment}.zip",
-                    "download_url": kefir_archive_url(profile.kefir_ref),
+                    "tag": target_ref,
+                    "asset_name": f"kefir-{target_fragment}.zip",
+                    "download_url": kefir_archive_url(target_ref),
                 }
             )
             continue
@@ -206,11 +218,13 @@ def build_compatibility_info(
     hekate_item = _find_item_by_repo(installed_items, "CTCaer/hekate", ".zip")
     mc_item = _find_item_by_repo(installed_items, "ndeadly/MissionControl", ".zip")
     sp_item = _find_item_by_repo(installed_items, "impeeza/sys-patch")
+    uh_item = _find_item_by_repo(installed_items, "ppkantorski/Ultrahand-Overlay")
     nxl_item = _find_item_by_repo(installed_items, "ppkantorski/nx-ovlloader")
     ovlsys_item = _find_item_by_repo(installed_items, "ppkantorski/ovl-sysmodules")
     dbi_item = _find_item_by_repo(installed_items, "rashevskyv/DBIPatcher", "DBI.nro")
     sphaira_item = _find_item_by_repo(installed_items, "ITotalJustice/sphaira")
     syscon_item = _find_item_by_repo(installed_items, "o0Zz/sys-con")
+    nxal_item = _find_item_by_repo(installed_items, "aoihera/NX-Activity-Log")
 
     ams_body = str((release_metadata.get(ATMOSPHERE_REPO) or {}).get("body") or "")
     hekate_body = str((release_metadata.get("CTCaer/hekate") or {}).get("body") or "")
@@ -248,11 +262,13 @@ def build_compatibility_info(
         "mission_control_version": mc_item.tag if mc_item else None,
         "mission_control_hos": mission_control_hos,
         "sys_patch_version": sp_item.tag if sp_item else None,
+        "ultrahand_version": uh_item.tag if uh_item else None,
         "nx_ovlloader_version": nxl_item.tag if nxl_item else None,
         "ovl_sysmodules_version": ovlsys_item.tag if ovlsys_item else None,
         "dbi_version": dbi_item.tag if dbi_item else None,
         "sphaira_version": sphaira_item.tag if sphaira_item else None,
         "sys_con_version": syscon_item.tag if syscon_item else None,
+        "nx_activity_log_version": nxal_item.tag if nxal_item else None,
         "kefir_ref": profile.kefir_ref,
         "alignment_warnings": alignment_warnings,
         "notes": list(profile.compatibility_notes),
@@ -380,11 +396,13 @@ def render_release_notes(
         mc_ver = compatibility.get("mission_control_version") or "?"
         mc_hos = compatibility.get("mission_control_hos") or "?"
         sp_ver = compatibility.get("sys_patch_version") or "?"
+        uh_ver = compatibility.get("ultrahand_version") or "?"
         nxl_ver = compatibility.get("nx_ovlloader_version") or "?"
         ovlsys_ver = compatibility.get("ovl_sysmodules_version") or "?"
         dbi_ver = compatibility.get("dbi_version") or "?"
         sphaira_ver = compatibility.get("sphaira_version") or "?"
         syscon_ver = compatibility.get("sys_con_version") or "?"
+        nxal_ver = compatibility.get("nx_activity_log_version") or "?"
         warnings = compatibility.get("alignment_warnings") or []
         notes = compatibility.get("notes") or []
 
@@ -398,8 +416,9 @@ def render_release_notes(
                 f"| **Atmosphere** | `{ams_ver}` (`hbl {hbl_ver}`, `hbmenu {hbmenu_ver}`) — suporte HOS ate `{ams_hos}` |",
                 f"| **Bootloader** | `hekate {hekate_ver}` + `Nyx {nyx_ver}` — suporte HOS ate `{hekate_hos}` (`payload.bin` na raiz + `hekate_ipl.ini` com autoboot 3s) |",
                 f"| **Mission Control** | `{mc_ver}` — suporte HOS ate `{mc_hos}` |",
-                f"| **Patches / Overlays / Apps** | `sys-patch {sp_ver}`, `ppkantorski/nx-ovlloader {nxl_ver}`, `ppkantorski/ovl-sysmodules {ovlsys_ver}`, `DBI {dbi_ver}` (PT-BR ativo + EN), `Sphaira {sphaira_ver}`, `sys-con {syscon_ver}` |",
-                f"| **Referencia Kefir** | tag `{compatibility.get('kefir_ref')}` (configs neutras, Linkalho e scripts do Uberhand) |",
+                f"| **Patches / Overlays / Apps** | `sys-patch {sp_ver}`, `Ultrahand {uh_ver}`, `ppkantorski/nx-ovlloader {nxl_ver}`, `ppkantorski/ovl-sysmodules {ovlsys_ver}`, `DBI {dbi_ver}` (PT-BR ativo + EN), `Sphaira {sphaira_ver}`, `NX-Activity-Log {nxal_ver}`, `sys-con {syscon_ver}` |",
+                "| **Configs e exefs_patches** | `system_settings.ini` (cheats off/save, auto-reboot 5s, bloqueio OLSC), `override_config.ini` (Album normal; `R` + jogo/app abre hbmenu em Full RAM) + 8 pastas `exefs_patches` do Kefir (`nfim_ctest`, `SaltyNX_Fixes`, etc.) |",
+                f"| **Referencia Kefir** | tag `{compatibility.get('kefir_ref')}` (configs neutras e Linkalho) + `master` (pacote/config Ultrahand e 8 `exefs_patches`) |",
                 "",
             ]
         )
