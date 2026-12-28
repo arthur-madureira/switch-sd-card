@@ -3,8 +3,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from .constants import KEFIR_ARCHIVE_URL
-from .fs_utils import safe_extract
+from .constants import DEFAULT_KEFIR_REF, kefir_archive_url
+from .fs_utils import safe_extract, sanitize_path_fragment
 from .hooks import apply_text_transform, run_post_install
 from .http import UpstreamClient
 from .models import AssetSpec, InstalledItem, RepoCopySpec
@@ -30,7 +30,21 @@ def copy_repo_entry(source_root: Path, output_dir: Path, spec: RepoCopySpec) -> 
         raise RuntimeError(f"Arquivo esperado no repo do Kefir nao encontrado: {spec.source_rel}")
 
     if spec.is_dir:
-        shutil.copytree(source_path, target_path, dirs_exist_ok=True)
+        if spec.overwrite_existing:
+            shutil.copytree(source_path, target_path, dirs_exist_ok=True)
+            return
+
+        for src_item in source_path.rglob("*"):
+            rel_path = src_item.relative_to(source_path)
+            dst_item = target_path / rel_path
+            if src_item.is_dir():
+                dst_item.mkdir(parents=True, exist_ok=True)
+            elif not dst_item.exists():
+                dst_item.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src_item, dst_item)
+        return
+
+    if not spec.overwrite_existing and target_path.exists():
         return
 
     target_path.parent.mkdir(parents=True, exist_ok=True)
@@ -42,22 +56,31 @@ def copy_repo_entry(source_root: Path, output_dir: Path, spec: RepoCopySpec) -> 
     shutil.copy2(source_path, target_path)
 
 
-def prepare_kefir_repo_snapshot(downloads_dir: Path, client: UpstreamClient) -> Path:
-    archive_path = downloads_dir / "kefir-master.zip"
-    extracted_root = downloads_dir / "_kefir_repo"
-    source_root = extracted_root / "kefir-master" / "kefir"
+def prepare_kefir_repo_snapshot(
+    downloads_dir: Path,
+    client: UpstreamClient,
+    kefir_ref: str = DEFAULT_KEFIR_REF,
+) -> Path:
+    ref_fragment = sanitize_path_fragment(kefir_ref)
+    archive_path = downloads_dir / f"kefir-{ref_fragment}.zip"
+    extracted_root = downloads_dir / f"_kefir_repo_{ref_fragment}"
 
-    if source_root.exists():
-        return source_root
+    if extracted_root.exists():
+        existing_source_root = next((p for p in extracted_root.glob("*/kefir") if p.is_dir()), None)
+        if existing_source_root is not None:
+            return existing_source_root
 
     if not archive_path.exists():
-        client.download_file(KEFIR_ARCHIVE_URL, archive_path)
+        client.download_file(kefir_archive_url(kefir_ref), archive_path)
 
     extracted_root.mkdir(parents=True, exist_ok=True)
     safe_extract(archive_path, extracted_root)
 
-    if not source_root.exists():
-        raise RuntimeError("Nao consegui localizar a pasta 'kefir' dentro do arquivo do repositorio do Kefir.")
+    source_root = next((p for p in extracted_root.glob("*/kefir") if p.is_dir()), None)
+    if source_root is None:
+        raise RuntimeError(
+            f"Nao consegui localizar a pasta 'kefir' dentro do arquivo do repositorio do Kefir (ref: {kefir_ref})."
+        )
     return source_root
 
 
@@ -78,17 +101,19 @@ def apply_kefir_safe_configs(
     downloads_dir: Path,
     safe_copy_specs: tuple[RepoCopySpec, ...],
     client: UpstreamClient,
+    kefir_ref: str = DEFAULT_KEFIR_REF,
 ) -> tuple[InstalledItem, list[str]]:
-    source_root = prepare_kefir_repo_snapshot(downloads_dir, client)
+    source_root = prepare_kefir_repo_snapshot(downloads_dir, client, kefir_ref=kefir_ref)
     applied_paths = install_repo_copy_specs(output_dir, source_root, safe_copy_specs)
+    ref_fragment = sanitize_path_fragment(kefir_ref)
 
     return (
         InstalledItem(
             name="Camada de configs neutras do repositorio Kefir",
             repo="rashevskyv/kefir",
-            tag="master",
-            asset_name="kefir-master.zip",
-            download_url=KEFIR_ARCHIVE_URL,
+            tag=kefir_ref,
+            asset_name=f"kefir-{ref_fragment}.zip",
+            download_url=kefir_archive_url(kefir_ref),
         ),
         applied_paths,
     )

@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .constants import DEFAULT_KEFIR_REF
+
 
 @dataclass(frozen=True)
 class AssetSpec:
@@ -29,6 +31,7 @@ class RepoCopySpec:
     dest_rel: str
     is_dir: bool = False
     transform: str | None = None
+    overwrite_existing: bool = True
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,7 @@ class BuildOptions:
     keep_downloads: bool
     apply_safe_configs: bool
     release_overrides: dict[str, str] = field(default_factory=dict)
+    kefir_ref: str = DEFAULT_KEFIR_REF
 
 
 @dataclass(frozen=True)

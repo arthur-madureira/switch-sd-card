@@ -12,6 +12,8 @@ Ferramentas para montar um pacote de microSD de Nintendo Switch a partir de rele
 - `switch_sd_card/cli_build.py`: CLI do builder principal.
 - `switch_sd_card/aio_export.py`: empacotamento para AIO-Switch-Updater.
 - `switch_sd_card/aio_listing.py`: levantamento do que ja existe no AIO e do que exige reempacotamento.
+- `switch_sd_card/ci_release.py`: resolucao de versoes, deteccao de mudancas por fingerprint e geracao de artefatos para GitHub Releases.
+- `pack_profiles.json`: perfis declarativos de pacotes mantidos automaticamente pelo GitHub Actions (`latest`, `ams-1.11.0`).
 
 Os scripts na raiz do repositorio sao wrappers finos para manter a compatibilidade com o fluxo atual:
 
@@ -24,7 +26,7 @@ Os scripts na raiz do repositorio sao wrappers finos para manter a compatibilida
 ```powershell
 python .\build_kefir_like_pack.py --list-only
 python .\build_kefir_like_pack.py .\NSW-build
-python .\build_kefir_like_pack.py --atmosphere-version 1.9.0
+python .\build_kefir_like_pack.py --atmosphere-version 1.11.0 --kefir-ref 807
 python .\build_kefir_like_pack.py --release-tag CTCaer/hekate=v6.4.0
 python .\export_kefir_like_pack_for_aio.py .\NSW-build
 python .\generate_aio_upstream_listing.py
@@ -36,9 +38,18 @@ python .\generate_aio_upstream_listing.py
 python -m unittest discover -s tests
 ```
 
+## GitHub Actions
+
+- `.github/workflows/ci.yml`: executa a suite `unittest` em todo `push` para `main` e `pull_request`.
+- `.github/workflows/update-packs.yml`: verifica diariamente as releases upstream (`06:00 UTC` / `03:00 BRT`) e tambem aceita disparo manual (`Actions > Update Switch SD Packs > Run workflow`) com escolha de perfil (`all`, `latest`, `ams-1.11.0`) e opcao `force`.
+  - Compara o `fingerprint` das versoes atuais com o `versions.json` publicado na release existente; so refaz o build quando ha alguma atualizacao upstream (ou com `force=true`).
+  - Publica/atualiza as releases `pack-latest` (marcada como Latest) e `pack-ams-1.11.0` com 4 artefatos: ZIP pronto para a raiz do microSD, `kefir_like_manifest.txt`, `aio-switch-updater-custom_packs.json` e `versions.json`.
+  - Para adicionar novos perfis fixados, inclua uma nova entrada em `pack_profiles.json` e adicione o ID em `workflow_dispatch.inputs.profile.options` no workflow `update-packs.yml`.
+
 ## Observacoes
 
 - O builder prioriza releases oficiais/upstream. Componentes sem binario distribuido publicamente no repo oficial, como `Linkalho` e os scripts customizados do Uberhand, podem ser copiados do repositorio do Kefir.
+- Como o branch `master` de `rashevskyv/kefir` migrou para o Kefir 3 (removendo arquivos esperados como `nyx.ini`, `uberhand/` e `linkalho`), o padrao de `--kefir-ref` agora e a tag `807`.
 - Alguns componentes tambem podem ser gerados dinamicamente, como a biblioteca de amiibos do `emuiibo`, usando o endpoint oficial do `AmiiboAPI` e fallback para o espelho publico do banco quando necessario.
 - O padrao continua sendo sempre a release mais recente de cada componente.
 - O Atmosphere pode ser fixado com `--atmosphere-version`, e qualquer item baseado em tag pode receber override com `--release-tag ALVO=TAG`.

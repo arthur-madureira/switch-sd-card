@@ -1,0 +1,155 @@
+name: Update Switch SD Packs
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Profile to check and publish
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - latest
+          - ams-1.11.0
+      force:
+        description: Force rebuild even when upstream versions are unchanged
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-packs
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  select-profiles:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve profile matrix
+        id: resolve
+        shell: bash
+        run: |
+          SELECTED="${{ github.event.inputs.profile || 'all' }}"
+          python3 - "$SELECTED" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          selected = sys.argv[1]
+          data = json.loads(Path("pack_profiles.json").read_text(encoding="utf-8"))
+          profiles = [p for p in data["profiles"] if selected == "all" or p["id"] == selected]
+          if not profiles:
+              raise SystemExit(f"No matching profiles for selection: {selected}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"matrix={json.dumps(profiles)}\n")
+          PY
+
+  build-and-publish:
+    needs: select-profiles
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.select-profiles.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download previous versions.json if release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          rm -f prev-versions.json
+          gh release download "${{ matrix.release_tag }}" \
+            --repo "${{ github.repository }}" \
+            --pattern "versions.json" \
+            --output prev-versions.json || true
+
+      - name: Check upstream versions and build pack
+        id: build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          FORCE_FLAG=""
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            FORCE_FLAG="--force"
+          fi
+          python -m switch_sd_card.ci_release \
+            --profile-id "${{ matrix.id }}" \
+            --repo "${{ github.repository }}" \
+            --output-dir "dist/${{ matrix.id }}" \
+            --previous-versions-file prev-versions.json \
+            --github-output "$GITHUB_OUTPUT" \
+            $FORCE_FLAG
+
+      - name: Publish or update GitHub Release
+        if: steps.build.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${{ steps.build.outputs.release_tag }}"
+          TITLE="${{ steps.build.outputs.release_title }}"
+          ZIP_PATH="${{ steps.build.outputs.zip_path }}"
+          MANIFEST_PATH="${{ steps.build.outputs.manifest_path }}"
+          AIO_JSON_PATH="${{ steps.build.outputs.aio_json_path }}"
+          VERSIONS_PATH="${{ steps.build.outputs.versions_path }}"
+          NOTES_PATH="${{ steps.build.outputs.notes_path }}"
+
+          LATEST_FLAG="--latest=false"
+          if [ "${{ matrix.id }}" = "latest" ]; then
+            LATEST_FLAG="--latest"
+          fi
+
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "$ZIP_PATH" "$MANIFEST_PATH" "$AIO_JSON_PATH" "$VERSIONS_PATH" \
+              --repo "${{ github.repository }}" \
+              --clobber
+            gh release edit "$TAG" \
+              --repo "${{ github.repository }}" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_PATH" \
+              "$LATEST_FLAG"
+          else
+            gh release create "$TAG" \
+              "$ZIP_PATH" "$MANIFEST_PATH" "$AIO_JSON_PATH" "$VERSIONS_PATH" \
+              --repo "${{ github.repository }}" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_PATH" \
+              "$LATEST_FLAG"
+          fi

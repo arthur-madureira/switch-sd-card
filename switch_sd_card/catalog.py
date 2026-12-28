@@ -97,26 +97,35 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
     ),
     AssetSpec(
         repo="rashevskyv/DBIPatcher",
-        display_name="DBI PT-BR (DBIPatcher 874)",
-        release_tag="874",
-        exact_name="DBI.874.br.nro",
-        install_to=("switch/DBI/DBI.ptbr.nro", "switch/DBI/DBI.nro"),
+        display_name="DBI (DBIPatcher)",
+        exact_name="DBI.nro",
+        install_to=("switch/DBI/DBI.nro",),
         readme_matches=("DBI",),
         notes=(
-            "Mantem a variante PT-BR em switch/DBI/DBI.ptbr.nro.",
-            "Se EN tambem for selecionado, ela sobrescreve apenas o atalho ativo switch/DBI/DBI.nro.",
+            "Instala o DBI.nro mais recente do DBIPatcher.",
+            "Para traducao, mantenha translation_en.bin ou translation_ptbr.bin copiado como switch/DBI/translation.bin.",
         ),
     ),
     AssetSpec(
         repo="rashevskyv/DBIPatcher",
-        display_name="DBI EN (DBIPatcher 874)",
-        release_tag="874",
-        exact_name="DBI.874.en.nro",
-        install_to=("switch/DBI/DBI.en.nro", "switch/DBI/DBI.nro"),
+        display_name="DBI Traducao EN (DBIPatcher)",
+        exact_name="translation_en.bin",
+        install_to=("switch/DBI/translation_en.bin", "switch/DBI/translation.bin"),
         readme_matches=("DBI",),
         notes=(
-            "Mantem a variante EN em switch/DBI/DBI.en.nro.",
-            "Quando PT-BR e EN sao instalados juntos, EN fica ativa em switch/DBI/DBI.nro por ser aplicada por ultimo.",
+            "Mantem a traducao EN em switch/DBI/translation_en.bin.",
+            "Se PT-BR tambem for selecionado, ele sobrescreve apenas o arquivo ativo switch/DBI/translation.bin.",
+        ),
+    ),
+    AssetSpec(
+        repo="rashevskyv/DBIPatcher",
+        display_name="DBI Traducao PT-BR (DBIPatcher)",
+        exact_name="translation_ptbr.bin",
+        install_to=("switch/DBI/translation_ptbr.bin", "switch/DBI/translation.bin"),
+        readme_matches=("DBI",),
+        notes=(
+            "Mantem a traducao PT-BR em switch/DBI/translation_ptbr.bin.",
+            "Quando EN e PT-BR sao instalados juntos, PT-BR fica ativa em switch/DBI/translation.bin por ser aplicada por ultimo.",
         ),
     ),
     AssetSpec(
@@ -178,11 +187,12 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         repo_copy_specs=(RepoCopySpec("config/uberhand/packages", "config/uberhand/packages", is_dir=True),),
     ),
     AssetSpec(
-        repo="WerWolv/nx-ovlloader",
+        repo="ppkantorski/nx-ovlloader",
         display_name="nx-ovlloader",
         exact_name="nx-ovlloader.zip",
         extract=True,
         readme_matches=("nx-ovlloader",),
+        notes=("Fork mantido compativel com HOS 21/22+ (Title ID 420000000007E51A).",),
     ),
     AssetSpec(
         repo="proferabg/EdiZon-Overlay",
@@ -192,11 +202,12 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         readme_matches=("ovlEdiZon.ovl",),
     ),
     AssetSpec(
-        repo="WerWolv/ovl-sysmodules",
+        repo="ppkantorski/ovl-sysmodules",
         display_name="ovlSysmodules.ovl",
         exact_name="ovlSysmodules.ovl",
         install_to=("switch/.overlays/ovlSysmodules.ovl",),
         readme_matches=("ovlSysmodules.ovl",),
+        notes=("Fork mantido com libultrahand compativel com HOS 21/22+.",),
     ),
 )
 
@@ -211,9 +222,13 @@ KEFIR_SAFE_COPY_SPECS: tuple[RepoCopySpec, ...] = (
     ),
     RepoCopySpec("bootloader/ini/atmostock.ini", "bootloader/ini/atmostock.ini", transform="sanitize_hekate_ini"),
     RepoCopySpec("bootloader/nyx.ini", "bootloader/nyx.ini"),
-    RepoCopySpec("config/MissionControl/missioncontrol.ini.template", "config/MissionControl/missioncontrol.ini.template"),
+    RepoCopySpec(
+        "config/MissionControl/missioncontrol.ini.template",
+        "config/MissionControl/missioncontrol.ini.template",
+        overwrite_existing=False,
+    ),
     RepoCopySpec("config/sphaira/config.ini", "config/sphaira/config.ini"),
-    RepoCopySpec("config/sys-con", "config/sys-con", is_dir=True),
+    RepoCopySpec("config/sys-con", "config/sys-con", is_dir=True, overwrite_existing=False),
     RepoCopySpec("config/uberhand/config.ini", "config/uberhand/config.ini"),
 )
 

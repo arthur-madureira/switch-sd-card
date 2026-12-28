@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Callable
 
 from .catalog import EXCLUDED_COMPONENTS, KEFIR_SAFE_COPY_SPECS, SUPPORTED_COMPONENTS
-from .constants import ATMOSPHERE_REPO, KEFIR_ARCHIVE_URL, KEFIR_README_URL
-from .fs_utils import default_output_path
+from .constants import ATMOSPHERE_REPO, DEFAULT_KEFIR_REF, kefir_archive_url, kefir_readme_url
+from .fs_utils import default_output_path, sanitize_path_fragment
 from .generated import install_generated_component
 from .http import UpstreamClient, pick_asset
 from .installer import apply_kefir_safe_configs, install_asset, install_repo_copy_specs, prepare_kefir_repo_snapshot
@@ -17,8 +17,8 @@ from .models import AssetSpec, BuildOptions, BuildResult, InstalledItem
 from .readme import extract_kefir_composition_section, normalize_readme_line
 
 
-def get_readme_section(client: UpstreamClient) -> list[str]:
-    readme_text = client.fetch_text(KEFIR_README_URL)
+def get_readme_section(client: UpstreamClient, kefir_ref: str = DEFAULT_KEFIR_REF) -> list[str]:
+    readme_text = client.fetch_text(kefir_readme_url(kefir_ref))
     readme_section = extract_kefir_composition_section(readme_text)
     if not readme_section:
         raise RuntimeError("Nao consegui extrair a secao 'Kefir composition' do README.")
@@ -151,7 +151,8 @@ def build_pack(
     readme_section: list[str] | None = None,
 ) -> BuildResult:
     client = client or UpstreamClient()
-    readme_section = readme_section or get_readme_section(client)
+    kefir_ref = options.kefir_ref
+    readme_section = readme_section or get_readme_section(client, kefir_ref=kefir_ref)
     effective_specs = apply_release_overrides(selected_specs, options.release_overrides)
     output_dir = options.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -177,7 +178,7 @@ def build_pack(
 
             if spec.repo_copy_specs:
                 if kefir_source_root is None:
-                    kefir_source_root = prepare_kefir_repo_snapshot(downloads_dir, client)
+                    kefir_source_root = prepare_kefir_repo_snapshot(downloads_dir, client, kefir_ref=kefir_ref)
                 applied_paths = install_repo_copy_specs(output_dir, kefir_source_root, spec.repo_copy_specs)
                 if log:
                     log(f"  - {spec.display_name}: {', '.join(applied_paths)}")
@@ -185,9 +186,9 @@ def build_pack(
                     InstalledItem(
                         name=spec.display_name,
                         repo=spec.repo,
-                        tag=spec.release_tag or "master",
-                        asset_name="kefir-master.zip",
-                        download_url=KEFIR_ARCHIVE_URL,
+                        tag=spec.release_tag or kefir_ref,
+                        asset_name=f"kefir-{sanitize_path_fragment(kefir_ref)}.zip",
+                        download_url=kefir_archive_url(kefir_ref),
                     )
                 )
                 continue
@@ -221,13 +222,21 @@ def build_pack(
                 downloads_dir,
                 KEFIR_SAFE_COPY_SPECS,
                 client,
+                kefir_ref=kefir_ref,
             )
             installed_items.append(manifest_item)
 
         if log:
             log("")
             log("Gravando manifesto...")
-        write_manifest(output_dir, readme_section, effective_specs, installed_items, applied_kefir_safe_paths)
+        write_manifest(
+            output_dir,
+            readme_section,
+            effective_specs,
+            installed_items,
+            applied_kefir_safe_paths,
+            kefir_ref=kefir_ref,
+        )
     finally:
         if not options.keep_downloads and downloads_dir.exists():
             shutil.rmtree(downloads_dir, ignore_errors=True)

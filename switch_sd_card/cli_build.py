@@ -13,7 +13,7 @@ from .builder import (
     prompt_multi_select,
     resolve_selected_output_dir,
 )
-from .constants import ATMOSPHERE_REPO
+from .constants import ATMOSPHERE_REPO, DEFAULT_KEFIR_REF
 from .catalog import SUPPORTED_COMPONENTS
 from .fs_utils import resolve_output_path
 from .http import UpstreamClient
@@ -57,6 +57,15 @@ def parse_args() -> argparse.Namespace:
         help="Tag especifica para a release do Atmosphere/fusee (padrao: release mais recente).",
     )
     parser.add_argument(
+        "--kefir-ref",
+        default=DEFAULT_KEFIR_REF,
+        help=(
+            "Branch ou tag do repositorio rashevskyv/kefir usada como referencia "
+            "de README, configs neutras, Linkalho e scripts do Uberhand "
+            "(ex.: 807 para AMS 1.11.0 / HOS 22.0.0)."
+        ),
+    )
+    parser.add_argument(
         "--release-tag",
         action="append",
         default=[],
@@ -96,7 +105,7 @@ def run(args: argparse.Namespace, base_dir: Path | None = None) -> int:
     release_overrides = parse_release_overrides(args)
 
     print("Lendo a composicao atual do README do Kefir...")
-    readme_section = get_readme_section(client)
+    readme_section = get_readme_section(client, kefir_ref=args.kefir_ref)
     print_component_catalog(readme_section, apply_safe_configs, print)
     if args.list_only:
         return 0
@@ -130,6 +139,7 @@ def run(args: argparse.Namespace, base_dir: Path | None = None) -> int:
             keep_downloads=args.keep_downloads,
             apply_safe_configs=apply_safe_configs,
             release_overrides=release_overrides,
+            kefir_ref=args.kefir_ref,
         ),
         selected_specs,
         client=client,

@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .catalog import EXCLUDED_COMPONENTS
-from .constants import KEFIR_README_URL
+from .constants import DEFAULT_KEFIR_REF, kefir_readme_url
 from .models import AssetSpec, InstalledItem
 
 
@@ -13,12 +13,14 @@ def write_manifest(
     selected_specs: list[AssetSpec],
     installed_items: list[InstalledItem],
     applied_kefir_safe_paths: list[str],
+    kefir_ref: str = DEFAULT_KEFIR_REF,
 ) -> None:
     lines = [
         "Pacote estilo Kefir montado por build_kefir_like_pack.py",
         "",
+        f"Referencia do Kefir (tag/branch): {kefir_ref}",
         "README do Kefir usado como referencia de composicao:",
-        KEFIR_README_URL,
+        kefir_readme_url(kefir_ref),
         "",
         "Secao 'Kefir composition' capturada no momento da execucao:",
         "",

@@ -1,0 +1,22 @@
+{
+  "profiles": [
+    {
+      "id": "latest",
+      "release_tag": "pack-latest",
+      "title": "Switch SD Pack (Latest Atmosphere)",
+      "atmosphere_version": "",
+      "kefir_ref": "807",
+      "zip_name": "switch-sd-pack-latest.zip",
+      "aio_display_name": "[PACK] Switch SD Latest"
+    },
+    {
+      "id": "ams-1.11.0",
+      "release_tag": "pack-ams-1.11.0",
+      "title": "Switch SD Pack (HOS 22.0.0 / Atmosphere 1.11.0)",
+      "atmosphere_version": "1.11.0",
+      "kefir_ref": "807",
+      "zip_name": "switch-sd-pack-ams-1.11.0.zip",
+      "aio_display_name": "[PACK] Switch SD AMS 1.11.0 (22.0.0)"
+    }
+  ]
+}

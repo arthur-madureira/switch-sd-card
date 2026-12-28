@@ -120,19 +120,38 @@ class UpstreamClient:
             html,
             flags=re.IGNORECASE,
         )
-        if version_match is None or url_match is None:
-            raise RuntimeError(
-                "Nao consegui identificar o Tinfoil NRO mais recente na pagina oficial de downloads."
-            )
+        if version_match is not None and url_match is not None:
+            download_url = f"https://{url_match.group(1)}"
+            asset_name = urllib.parse.unquote(download_url.rsplit("/", 1)[-1])
+            return {
+                "tag_name": f"v{version_match.group(1).strip()}",
+                "assets": [
+                    {
+                        "name": asset_name,
+                        "browser_download_url": download_url,
+                    }
+                ],
+            }
 
-        download_url = f"https://{url_match.group(1)}"
-        asset_name = urllib.parse.unquote(download_url.rsplit("/", 1)[-1])
-        return {
-            "tag_name": f"v{version_match.group(1).strip()}",
-            "assets": [
-                {
-                    "name": asset_name,
-                    "browser_download_url": download_url,
+        script_match = re.search(r'<script[^>]+src="(/assets/index-[^"]+\.js)"', html, flags=re.IGNORECASE)
+        if script_match is not None:
+            script_url = urllib.parse.urljoin(TINFOIL_DOWNLOAD_PAGE_URL, script_match.group(1))
+            js_bundle = self.fetch_text(script_url)
+            js_version_match = re.search(r'Tinfoil v([^`"<]+)', js_bundle)
+            js_asset_match = re.search(r'(Tinfoil Self Installer[^`"\']*\.zip)', js_bundle)
+            if js_version_match is not None and js_asset_match is not None:
+                asset_name = js_asset_match.group(1).strip()
+                download_url = f"https://tinfoil.io/repo/{urllib.parse.quote(asset_name, safe='')}"
+                return {
+                    "tag_name": f"v{js_version_match.group(1).strip()}",
+                    "assets": [
+                        {
+                            "name": asset_name,
+                            "browser_download_url": download_url,
+                        }
+                    ],
                 }
-            ],
-        }
+
+        raise RuntimeError(
+            "Nao consegui identificar o Tinfoil NRO mais recente na pagina oficial de downloads."
+        )

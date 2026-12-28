@@ -88,7 +88,7 @@ class AmiiboGenerationTests(unittest.TestCase):
 
             self.assertEqual(1, written_count)
 
-            amiibo_dir = output_dir / "emuiibo" / "amiibo" / "Super Smash Bros." / "Mario [0000000000000002]"
+            amiibo_dir = output_dir / "emuiibo" / "amiibo" / "Super Smash Bros" / "Mario [0000000000000002]"
             self.assertTrue((amiibo_dir / "amiibo.flag").exists())
             self.assertTrue((amiibo_dir / "amiibo.json").exists())
             self.assertTrue((amiibo_dir / "areas.json").exists())
