@@ -173,7 +173,7 @@ def build_pack(
             if spec.generator is not None:
                 if log:
                     log(f"  - {spec.display_name}: gerando conteudo")
-                installed_items.append(install_generated_component(output_dir, downloads_dir, spec))
+                installed_items.append(install_generated_component(output_dir, downloads_dir, spec, client=client))
                 continue
 
             if spec.repo_copy_specs:

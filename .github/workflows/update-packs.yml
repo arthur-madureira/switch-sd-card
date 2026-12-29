@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: update-packs
@@ -104,9 +105,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          FORCE_FLAG=""
+          EXTRA_FLAGS=""
           if [ "${{ github.event.inputs.force }}" = "true" ]; then
-            FORCE_FLAG="--force"
+            EXTRA_FLAGS="$EXTRA_FLAGS --force"
+          elif [ "${{ matrix.id }}" = "latest" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS --block-misaligned"
           fi
           python -m switch_sd_card.ci_release \
             --profile-id "${{ matrix.id }}" \
@@ -114,7 +117,7 @@ jobs:
             --output-dir "dist/${{ matrix.id }}" \
             --previous-versions-file prev-versions.json \
             --github-output "$GITHUB_OUTPUT" \
-            $FORCE_FLAG
+            $EXTRA_FLAGS
 
       - name: Publish or update GitHub Release
         if: steps.build.outputs.changed == 'true'
@@ -136,9 +139,10 @@ jobs:
             LATEST_FLAG="--latest"
           fi
 
+          # Upload versions.json last so a partial failure never advances the published fingerprint.
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" \
-              "$ZIP_PATH" "$MANIFEST_PATH" "$AIO_JSON_PATH" "$VERSIONS_PATH" "$CHECKSUMS_PATH" \
+              "$ZIP_PATH" "$MANIFEST_PATH" "$AIO_JSON_PATH" "$CHECKSUMS_PATH" \
               --repo "${{ github.repository }}" \
               --clobber
             gh release edit "$TAG" \
@@ -146,11 +150,77 @@ jobs:
               --title "$TITLE" \
               --notes-file "$NOTES_PATH" \
               "$LATEST_FLAG"
+            gh release upload "$TAG" \
+              "$VERSIONS_PATH" \
+              --repo "${{ github.repository }}" \
+              --clobber
           else
             gh release create "$TAG" \
-              "$ZIP_PATH" "$MANIFEST_PATH" "$AIO_JSON_PATH" "$VERSIONS_PATH" "$CHECKSUMS_PATH" \
+              "$ZIP_PATH" "$MANIFEST_PATH" "$AIO_JSON_PATH" "$CHECKSUMS_PATH" \
               --repo "${{ github.repository }}" \
               --title "$TITLE" \
               --notes-file "$NOTES_PATH" \
               "$LATEST_FLAG"
+            gh release upload "$TAG" \
+              "$VERSIONS_PATH" \
+              --repo "${{ github.repository }}" \
+              --clobber
+          fi
+
+  notify-failure:
+    needs: [test, select-profiles, build-and-publish]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open, update, or close CI failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEST_RESULT: ${{ needs.test.result }}
+          SELECT_RESULT: ${{ needs.select-profiles.result }}
+          BUILD_RESULT: ${{ needs.build-and-publish.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          LABEL="ci-failure"
+          EXISTING_ISSUE=$(gh issue list \
+            --repo "${{ github.repository }}" \
+            --label "$LABEL" \
+            --state open \
+            --limit 1 \
+            --json number \
+            --jq '.[0].number // ""')
+
+          if [ "$TEST_RESULT" = "failure" ] || [ "$SELECT_RESULT" = "failure" ] || [ "$BUILD_RESULT" = "failure" ]; then
+            gh label create "$LABEL" \
+              --repo "${{ github.repository }}" \
+              --color "B60205" \
+              --description "Falha automatica no workflow Update Switch SD Packs" \
+              2>/dev/null || true
+
+            BODY=$(cat <<EOF
+          O workflow **Update Switch SD Packs** falhou.
+
+          - **Execucao:** $RUN_URL
+          - **Evento:** \`${{ github.event_name }}\`
+          - **test:** \`$TEST_RESULT\`
+          - **select-profiles:** \`$SELECT_RESULT\`
+          - **build-and-publish:** \`$BUILD_RESULT\`
+          EOF
+          )
+
+            if [ -n "$EXISTING_ISSUE" ]; then
+              gh issue comment "$EXISTING_ISSUE" --repo "${{ github.repository }}" --body "$BODY"
+            else
+              gh issue create \
+                --repo "${{ github.repository }}" \
+                --title "Falha automatica no workflow Update Switch SD Packs" \
+                --label "$LABEL" \
+                --body "$BODY"
+            fi
+          elif [ "$TEST_RESULT" = "success" ] && [ "$SELECT_RESULT" = "success" ] && [ "$BUILD_RESULT" = "success" ]; then
+            if [ -n "$EXISTING_ISSUE" ]; then
+              gh issue close "$EXISTING_ISSUE" \
+                --repo "${{ github.repository }}" \
+                --comment "Workflow **Update Switch SD Packs** voltou a passar: $RUN_URL"
+            fi
           fi

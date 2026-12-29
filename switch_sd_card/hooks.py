@@ -160,9 +160,35 @@ def configure_hekate_ipl_autoboot_sysnand(text: str) -> str:
     return "\n".join(updated_lines).rstrip() + "\n"
 
 
+EMUIIBO_TITLE_ID = "0100000000000352"
+SYS_CON_TITLE_ID = "690000000000000D"
+SECONDARY_SYSMODULE_TITLE_IDS: tuple[str, ...] = (
+    EMUIIBO_TITLE_ID,
+    SYS_CON_TITLE_ID,
+)
+
+
+def disable_sysmodule_autoboot(output_dir: Path, title_id: str) -> None:
+    boot2_flag = output_dir / "atmosphere" / "contents" / title_id / "flags" / "boot2.flag"
+    if boot2_flag.is_file():
+        boot2_flag.unlink()
+
+
+def flatten_sdout_and_disable_emuiibo_autoboot(output_dir: Path, downloaded_asset: Path) -> None:
+    flatten_sdout_dir(output_dir, downloaded_asset)
+    disable_sysmodule_autoboot(output_dir, EMUIIBO_TITLE_ID)
+
+
+def disable_sys_con_autoboot(output_dir: Path, downloaded_asset: Path) -> None:
+    del downloaded_asset
+    disable_sysmodule_autoboot(output_dir, SYS_CON_TITLE_ID)
+
+
 POST_INSTALL_HOOKS = {
     "install_hekate_payload_aliases": install_hekate_payload_aliases,
     "flatten_sdout_dir": flatten_sdout_dir,
+    "flatten_sdout_and_disable_emuiibo_autoboot": flatten_sdout_and_disable_emuiibo_autoboot,
+    "disable_sys_con_autoboot": disable_sys_con_autoboot,
 }
 
 TEXT_TRANSFORMS = {

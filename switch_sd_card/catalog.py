@@ -73,10 +73,10 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         display_name="emuiibo",
         exact_name="emuiibo.zip",
         extract=True,
-        post_install="flatten_sdout_dir",
+        post_install="flatten_sdout_and_disable_emuiibo_autoboot",
         notes=(
             "Instala o sysmodule e o overlay oficiais do emuiibo.",
-            "Para abrir o overlay em jogo, mantenha tambem um menu Tesla compativel e o nx-ovlloader instalados.",
+            "Vai desligado por padrao no boot (sem boot2.flag) para economizar memoria de sysmodules; ative quando quiser pelo ovlSysmodules.ovl.",
         ),
     ),
     AssetSpec(
@@ -152,7 +152,11 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         prefix="sys-con-",
         suffix=".zip",
         extract=True,
+        post_install="disable_sys_con_autoboot",
         readme_matches=("sys-con",),
+        notes=(
+            "Vai desligado por padrao no boot (sem boot2.flag) para economizar memoria de sysmodules; ative sob demanda pelo ovlSysmodules.ovl.",
+        ),
     ),
     AssetSpec(
         repo="ndeadly/MissionControl",

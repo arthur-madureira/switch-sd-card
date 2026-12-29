@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .hooks import SECONDARY_SYSMODULE_TITLE_IDS
+
 REQUIRED_PACK_FILES: tuple[str, ...] = (
     "payload.bin",
     "atmosphere/reboot_payload.bin",
@@ -81,6 +83,13 @@ def validate_built_pack(pack_dir: Path) -> None:
                 errors.append("config/aio-switch-updater/custom_packs.json nao define entradas em 'ams'")
         except json.JSONDecodeError as exc:
             errors.append(f"JSON invalido em config/aio-switch-updater/custom_packs.json: {exc}")
+
+    for title_id in SECONDARY_SYSMODULE_TITLE_IDS:
+        boot2_flag = pack_dir / "atmosphere" / "contents" / title_id / "flags" / "boot2.flag"
+        if boot2_flag.exists():
+            errors.append(
+                f"Sysmodule secundario ({title_id}) ainda possui flags/boot2.flag ativo no boot"
+            )
 
     if errors:
         formatted = "\n".join(f"- {error}" for error in errors)

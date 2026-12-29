@@ -144,20 +144,27 @@ def write_emuiibo_catalog(output_dir: Path, entries: list[AmiiboCatalogEntry], c
     return len(entries)
 
 
-def fetch_amiiboapi_payload(downloads_dir: Path) -> tuple[dict[str, Any], str, Path]:
+def fetch_amiiboapi_payload(
+    downloads_dir: Path,
+    client: Any | None = None,
+) -> tuple[dict[str, Any], str, Path]:
+    from .http import UpstreamClient
+
     target_path = downloads_dir / "amiiboapi.json"
     target_path.parent.mkdir(parents=True, exist_ok=True)
+    active_client = client or UpstreamClient()
     last_error: Exception | None = None
 
     for source_url in (AMIIBOAPI_URL, AMIIBOAPI_FALLBACK_URL):
-        request = urllib.request.Request(source_url, headers={"User-Agent": USER_AGENT})
+        part_path = target_path.with_name(f".{target_path.name}.part")
         try:
-            with urllib.request.urlopen(request, timeout=15) as response:
-                raw_payload = response.read()
-            payload = json.loads(raw_payload.decode("utf-8"))
-            target_path.write_bytes(raw_payload)
+            raw_text = active_client.fetch_text(source_url)
+            payload = json.loads(raw_text)
+            part_path.write_text(raw_text, encoding="utf-8")
+            os.replace(part_path, target_path)
             return payload, source_url, target_path
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            part_path.unlink(missing_ok=True)
             last_error = exc
 
     raise RuntimeError(f"Nao consegui obter a lista de amiibos da API. Ultimo erro: {last_error}")
@@ -167,8 +174,9 @@ def generate_amiiboapi_emuiibo_full_set(
     output_dir: Path,
     downloads_dir: Path,
     spec: AssetSpec,
+    client: Any | None = None,
 ) -> InstalledItem:
-    payload, source_url, asset_path = fetch_amiiboapi_payload(downloads_dir)
+    payload, source_url, asset_path = fetch_amiiboapi_payload(downloads_dir, client=client)
     entries = parse_amiiboapi_payload(payload)
     written_count = write_emuiibo_catalog(output_dir, entries)
     tag = f"{written_count}-entries"
@@ -350,7 +358,10 @@ def install_generated_component(
     output_dir: Path,
     downloads_dir: Path,
     spec: AssetSpec,
+    client: Any | None = None,
 ) -> InstalledItem:
     if not spec.generator:
         raise RuntimeError(f"Componente '{spec.display_name}' nao define gerador.")
+    if spec.generator == "amiiboapi_emuiibo_full_set":
+        return generate_amiiboapi_emuiibo_full_set(output_dir, downloads_dir, spec, client=client)
     return GENERATED_COMPONENTS[spec.generator](output_dir, downloads_dir, spec)

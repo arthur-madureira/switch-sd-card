@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
@@ -116,9 +116,48 @@ class UpstreamClient:
         return self._open_with_retry(url, lambda response: json.load(response))
 
     def download_file(self, url: str, destination: Path) -> None:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        part_path = destination.with_name(f".{destination.name}.part")
+
         def _write(response: Any) -> None:
-            with destination.open("wb") as handle:
-                shutil.copyfileobj(response, handle)
+            bytes_written = 0
+            try:
+                with part_path.open("wb") as handle:
+                    while True:
+                        chunk = response.read(65536)
+                        if not chunk:
+                            break
+                        handle.write(chunk)
+                        bytes_written += len(chunk)
+
+                headers = getattr(response, "headers", None)
+                content_length = headers.get("Content-Length") if headers is not None else None
+                if content_length is not None:
+                    try:
+                        expected_bytes = int(str(content_length).strip())
+                    except ValueError:
+                        expected_bytes = None
+                    if expected_bytes is not None and bytes_written != expected_bytes:
+                        raise OSError(
+                            f"Download truncado para {destination.name}: "
+                            f"esperado {expected_bytes} bytes, recebido {bytes_written}"
+                        )
+
+                if destination.suffix.lower() == ".zip":
+                    try:
+                        with zipfile.ZipFile(part_path) as archive:
+                            bad_member = archive.testzip()
+                            if bad_member is not None:
+                                raise OSError(
+                                    f"ZIP corrompido ({destination.name}): entrada invalida '{bad_member}'"
+                                )
+                    except zipfile.BadZipFile as exc:
+                        raise OSError(f"ZIP invalido baixado para {destination.name}: {exc}") from exc
+
+                os.replace(part_path, destination)
+            except Exception:
+                part_path.unlink(missing_ok=True)
+                raise
 
         self._open_with_retry(url, _write)
 
