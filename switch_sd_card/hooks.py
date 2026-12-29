@@ -84,10 +84,11 @@ def configure_hekate_ipl_autoboot_sysnand(text: str) -> str:
     seen_autoboot = False
     seen_autoboot_list = False
     seen_bootwait = False
+    seen_updater2p = False
     seen_emummc_force_disable = False
 
     def append_missing_config_keys() -> None:
-        nonlocal seen_autoboot, seen_autoboot_list, seen_bootwait
+        nonlocal seen_autoboot, seen_autoboot_list, seen_bootwait, seen_updater2p
         if not seen_autoboot:
             updated_lines.append(f"autoboot={target_index}")
             seen_autoboot = True
@@ -97,6 +98,9 @@ def configure_hekate_ipl_autoboot_sysnand(text: str) -> str:
         if not seen_bootwait:
             updated_lines.append(f"bootwait={DEFAULT_HEKATE_BOOTWAIT_SECONDS}")
             seen_bootwait = True
+        if not seen_updater2p:
+            updated_lines.append("updater2p=1")
+            seen_updater2p = True
 
     def append_missing_target_entry_keys() -> None:
         nonlocal seen_emummc_force_disable
@@ -133,6 +137,10 @@ def configure_hekate_ipl_autoboot_sysnand(text: str) -> str:
             if re.match(r"^\s*bootwait\s*=", line):
                 updated_lines.append(f"bootwait={DEFAULT_HEKATE_BOOTWAIT_SECONDS}")
                 seen_bootwait = True
+                continue
+            if re.match(r"^\s*updater2p\s*=", line):
+                updated_lines.append("updater2p=1")
+                seen_updater2p = True
                 continue
 
         if in_target_entry and stripped.startswith("; [") and not seen_emummc_force_disable:

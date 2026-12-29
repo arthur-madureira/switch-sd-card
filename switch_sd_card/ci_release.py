@@ -15,8 +15,9 @@ from typing import Any
 from .aio_export import create_zip, write_custom_packs_template
 from .builder import apply_release_overrides, build_pack
 from .catalog import SUPPORTED_COMPONENTS
-from .constants import ATMOSPHERE_REPO, DEFAULT_KEFIR_REF, kefir_archive_url
+from .constants import ATMOSPHERE_REPO, DEFAULT_HEKATE_BOOTWAIT_SECONDS, DEFAULT_KEFIR_REF, kefir_archive_url
 from .fs_utils import sanitize_path_fragment
+from .generated import ATMOSPHERE_OVERRIDE_CONFIG_INI, ATMOSPHERE_SYSTEM_SETTINGS_INI
 from .http import UpstreamClient, pick_asset
 from .models import AssetSpec, BuildOptions, InstalledItem
 
@@ -291,6 +292,12 @@ def compute_versions_fingerprint(
     canonical = {
         "kefir_ref": profile.kefir_ref,
         "atmosphere_version": profile.atmosphere_version,
+        "builtin_configs": {
+            "atmosphere_system_settings": ATMOSPHERE_SYSTEM_SETTINGS_INI,
+            "atmosphere_override_config": ATMOSPHERE_OVERRIDE_CONFIG_INI,
+            "hekate_bootwait": DEFAULT_HEKATE_BOOTWAIT_SECONDS,
+            "hekate_updater2p": 1,
+        },
         "items": sorted(
             (
                 {
@@ -414,10 +421,10 @@ def render_release_notes(
                 "| --- | --- |",
                 f"| **Firmware (HOS) suportado** | ate **`{hos_supported}`** |",
                 f"| **Atmosphere** | `{ams_ver}` (`hbl {hbl_ver}`, `hbmenu {hbmenu_ver}`) — suporte HOS ate `{ams_hos}` |",
-                f"| **Bootloader** | `hekate {hekate_ver}` + `Nyx {nyx_ver}` — suporte HOS ate `{hekate_hos}` (`payload.bin` na raiz + `hekate_ipl.ini` com autoboot 3s) |",
+                f"| **Bootloader** | `hekate {hekate_ver}` + `Nyx {nyx_ver}` — suporte HOS ate `{hekate_hos}` (`payload.bin` na raiz + `hekate_ipl.ini` com autoboot 3s e `updater2p=1`) |",
                 f"| **Mission Control** | `{mc_ver}` — suporte HOS ate `{mc_hos}` |",
                 f"| **Patches / Overlays / Apps** | `sys-patch {sp_ver}`, `Ultrahand {uh_ver}`, `ppkantorski/nx-ovlloader {nxl_ver}`, `ppkantorski/ovl-sysmodules {ovlsys_ver}`, `DBI {dbi_ver}` (PT-BR ativo + EN), `Sphaira {sphaira_ver}`, `NX-Activity-Log {nxal_ver}`, `sys-con {syscon_ver}` |",
-                "| **Configs e exefs_patches** | `system_settings.ini` (cheats off/save, auto-reboot 5s, bloqueio OLSC), `override_config.ini` (Album normal; `R` + jogo/app abre hbmenu em Full RAM) + 8 pastas `exefs_patches` do Kefir (`nfim_ctest`, `SaltyNX_Fixes`, etc.) |",
+                "| **Configs e exefs_patches** | `system_settings.ini` (USB 3.0 forcado, cheats off/save, reboot para payload/Hekate, auto-reboot 5s, bloqueio OLSC), `override_config.ini` (Album normal; `R` + jogo/app abre hbmenu em Full RAM) + 8 pastas `exefs_patches` do Kefir (`nfim_ctest`, `SaltyNX_Fixes`, etc.) |",
                 f"| **Referencia Kefir** | tag `{compatibility.get('kefir_ref')}` (configs neutras e Linkalho) + `master` (pacote/config Ultrahand e 8 `exefs_patches`) |",
                 "",
             ]

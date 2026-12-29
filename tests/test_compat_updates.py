@@ -128,7 +128,10 @@ class CompatUpdateTests(unittest.TestCase):
             self.assertIn("dmnt_cheats_enabled_by_default = u8!0x0", sys_settings)
             self.assertIn("dmnt_always_save_cheat_toggles = u8!0x1", sys_settings)
             self.assertIn("fatal_auto_reboot_interval = u64!5000", sys_settings)
+            self.assertIn("power_menu_reboot_function = str!payload", sys_settings)
             self.assertIn("enable_olsc_communication_block = u8!0x1", sys_settings)
+            self.assertIn("[usb]", sys_settings)
+            self.assertIn("usb30_force_enabled = u8!0x1", sys_settings)
 
             self.assertIn("program_id_0=010000000000100D", override_cfg)
             self.assertIn("override_key_0=R", override_cfg)

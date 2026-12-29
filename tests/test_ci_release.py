@@ -341,10 +341,27 @@ class CiReleaseTests(unittest.TestCase):
         self.assertIn("Ultrahand v2.6.5", notes)
         self.assertIn("NX-Activity-Log 1.1.0", notes)
         self.assertIn("override_config.ini", notes)
+        self.assertIn("updater2p=1", notes)
+        self.assertIn("USB 3.0", notes)
         self.assertIn("Todos os componentes criticos alinhados para **HOS ate `22.0.0`**.", notes)
         self.assertIn("Perfil fixado no Atmosphere 1.11.0.", notes)
         self.assertIn("| Componente | Origem | Versao / Tag | Asset |", notes)
         self.assertIn("| Atmosphere | `Atmosphere-NX/Atmosphere` | `1.11.0` | `atmosphere-1.11.0.zip` |", notes)
+
+    def test_compute_versions_fingerprint_changes_when_builtin_system_settings_change(self) -> None:
+        resolved = [
+            {
+                "name": "Configs ajustadas do Atmosphere",
+                "repo": "switch-sd-card/atmosphere-config",
+                "tag": "built-in",
+                "asset_name": "system_settings.ini + override_config.ini",
+                "download_url": "local://atmosphere_tuned_configs",
+            }
+        ]
+        fp_before = compute_versions_fingerprint(SAMPLE_PROFILE, resolved)
+        with mock.patch("switch_sd_card.ci_release.ATMOSPHERE_SYSTEM_SETTINGS_INI", "[atmosphere]\nchanged = u8!0x1\n"):
+            fp_after = compute_versions_fingerprint(SAMPLE_PROFILE, resolved)
+        self.assertNotEqual(fp_before, fp_after)
 
 
 if __name__ == "__main__":

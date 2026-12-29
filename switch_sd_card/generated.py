@@ -178,9 +178,13 @@ ATMOSPHERE_SYSTEM_SETTINGS_INI = """[atmosphere]
 dmnt_cheats_enabled_by_default = u8!0x0
 dmnt_always_save_cheat_toggles = u8!0x1
 fatal_auto_reboot_interval = u64!5000
+power_menu_reboot_function = str!payload
 
 [olsc]
 enable_olsc_communication_block = u8!0x1
+
+[usb]
+usb30_force_enabled = u8!0x1
 """
 
 ATMOSPHERE_OVERRIDE_CONFIG_INI = """[hbl_config]
