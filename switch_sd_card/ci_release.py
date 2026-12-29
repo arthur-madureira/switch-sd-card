@@ -17,9 +17,15 @@ from .builder import apply_release_overrides, build_pack
 from .catalog import SUPPORTED_COMPONENTS
 from .constants import ATMOSPHERE_REPO, DEFAULT_HEKATE_BOOTWAIT_SECONDS, DEFAULT_KEFIR_REF, kefir_archive_url
 from .fs_utils import sanitize_path_fragment
-from .generated import ATMOSPHERE_OVERRIDE_CONFIG_INI, ATMOSPHERE_SYSTEM_SETTINGS_INI
+from .generated import (
+    ATMOSPHERE_OVERRIDE_CONFIG_INI,
+    ATMOSPHERE_SYSTEM_SETTINGS_INI,
+    HEKATE_IPL_INI,
+    build_aio_custom_packs_payload,
+)
 from .http import UpstreamClient, pick_asset
 from .models import AssetSpec, BuildOptions, InstalledItem
+from .validator import validate_built_pack
 
 
 @dataclass(frozen=True)
@@ -144,14 +150,20 @@ def resolve_component_versions(
 
     for spec in effective_specs:
         if spec.generator is not None:
-            if spec.generator == "atmosphere_tuned_configs":
+            builtin_generators = {
+                "atmosphere_tuned_configs": ("system_settings.ini + override_config.ini", "local://atmosphere_tuned_configs"),
+                "hekate_ipl_config": ("bootloader/hekate_ipl.ini", "local://hekate_ipl_config"),
+                "aio_custom_packs_config": ("config/aio-switch-updater/custom_packs.json", "local://aio_custom_packs_config"),
+            }
+            if spec.generator in builtin_generators:
+                asset_name, download_url = builtin_generators[spec.generator]
                 resolved.append(
                     {
                         "name": spec.display_name,
                         "repo": spec.repo,
                         "tag": "built-in",
-                        "asset_name": "system_settings.ini + override_config.ini",
-                        "download_url": "local://atmosphere_tuned_configs",
+                        "asset_name": asset_name,
+                        "download_url": download_url,
                     }
                 )
                 continue
@@ -169,11 +181,13 @@ def resolve_component_versions(
         if spec.repo_copy_specs:
             target_ref = spec.release_tag or profile.kefir_ref
             target_fragment = sanitize_path_fragment(target_ref)
+            commit_sha = client.resolve_git_commit_sha(spec.repo, target_ref)
             resolved.append(
                 {
                     "name": spec.display_name,
                     "repo": spec.repo,
                     "tag": target_ref,
+                    "commit_sha": commit_sha,
                     "asset_name": f"kefir-{target_fragment}.zip",
                     "download_url": kefir_archive_url(target_ref),
                 }
@@ -295,8 +309,10 @@ def compute_versions_fingerprint(
         "builtin_configs": {
             "atmosphere_system_settings": ATMOSPHERE_SYSTEM_SETTINGS_INI,
             "atmosphere_override_config": ATMOSPHERE_OVERRIDE_CONFIG_INI,
+            "hekate_ipl": HEKATE_IPL_INI,
             "hekate_bootwait": DEFAULT_HEKATE_BOOTWAIT_SECONDS,
             "hekate_updater2p": 1,
+            "aio_custom_packs": build_aio_custom_packs_payload(),
         },
         "items": sorted(
             (
@@ -304,6 +320,7 @@ def compute_versions_fingerprint(
                     "name": item.get("name", ""),
                     "repo": item.get("repo", ""),
                     "tag": item.get("tag", ""),
+                    "commit_sha": item.get("commit_sha", ""),
                     "asset_name": item.get("asset_name", ""),
                     "download_url": item.get("download_url", ""),
                 }
@@ -377,6 +394,7 @@ def render_release_notes(
 ) -> str:
     direct_url = f"https://github.com/{repo}/releases/download/{profile.release_tag}/{profile.zip_name}"
     aio_url = f"https://github.com/{repo}/releases/download/{profile.release_tag}/aio-switch-updater-custom_packs.json"
+    checksums_url = f"https://github.com/{repo}/releases/download/{profile.release_tag}/SHA256SUMS.txt"
     zip_mb = zip_size_bytes / (1024 * 1024)
     title = build_dynamic_release_title(profile, compatibility) if compatibility else profile.title
 
@@ -388,6 +406,7 @@ def render_release_notes(
         f"- **Arquivos no ZIP:** `{file_count}` ({zip_mb:.1f} MB)",
         f"- **Download direto:** `{profile.zip_name}` ({direct_url})",
         f"- **AIO-Switch-Updater:** `aio-switch-updater-custom_packs.json` ({aio_url})",
+        f"- **Checksums SHA-256:** `SHA256SUMS.txt` ({checksums_url})",
         "",
     ]
 
@@ -421,7 +440,7 @@ def render_release_notes(
                 "| --- | --- |",
                 f"| **Firmware (HOS) suportado** | ate **`{hos_supported}`** |",
                 f"| **Atmosphere** | `{ams_ver}` (`hbl {hbl_ver}`, `hbmenu {hbmenu_ver}`) — suporte HOS ate `{ams_hos}` |",
-                f"| **Bootloader** | `hekate {hekate_ver}` + `Nyx {nyx_ver}` — suporte HOS ate `{hekate_hos}` (`payload.bin` na raiz + `hekate_ipl.ini` com autoboot 3s e `updater2p=1`) |",
+                f"| **Bootloader** | `hekate {hekate_ver}` + `Nyx {nyx_ver}` — suporte HOS ate `{hekate_hos}` (`payload.bin` na raiz + `hekate_ipl.ini` proprio com `pkg3`, autoboot 3s e `updater2p=1`) |",
                 f"| **Mission Control** | `{mc_ver}` — suporte HOS ate `{mc_hos}` |",
                 f"| **Patches / Overlays / Apps** | `sys-patch {sp_ver}`, `Ultrahand {uh_ver}`, `ppkantorski/nx-ovlloader {nxl_ver}`, `ppkantorski/ovl-sysmodules {ovlsys_ver}`, `DBI {dbi_ver}` (PT-BR ativo + EN), `Sphaira {sphaira_ver}`, `NX-Activity-Log {nxal_ver}`, `sys-con {syscon_ver}` |",
                 "| **Configs e exefs_patches** | `system_settings.ini` (USB 3.0 forcado, cheats off/save, reboot para payload/Hekate, auto-reboot 5s, bloqueio OLSC), `override_config.ini` (Album normal; `R` + jogo/app abre hbmenu em Full RAM) + 8 pastas `exefs_patches` do Kefir (`nfim_ctest`, `SaltyNX_Fixes`, etc.) |",
@@ -484,6 +503,24 @@ def render_release_notes(
     return "\n".join(lines) + "\n"
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_sha256sums(output_dir: Path, artifact_paths: list[Path]) -> Path:
+    checksums_path = output_dir / "SHA256SUMS.txt"
+    lines = [
+        f"{sha256_file(path)}  {path.name}"
+        for path in sorted(artifact_paths, key=lambda item: item.name)
+    ]
+    checksums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return checksums_path
+
+
 def write_github_output(output_path: Path | None, values: dict[str, str]) -> None:
     if output_path is None:
         return
@@ -536,6 +573,8 @@ def run_ci_release(
         log=print,
     )
 
+    validate_built_pack(pack_dir)
+
     compatibility = build_compatibility_info(profile, release_metadata, build_result.installed_items)
     release_title = build_dynamic_release_title(profile, compatibility)
     previous_items = previous_payload.get("items") if previous_payload else None
@@ -576,6 +615,11 @@ def run_ci_release(
     }
     versions_path.write_text(json.dumps(versions_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    checksums_path = write_sha256sums(
+        output_dir,
+        [zip_path, manifest_dst, aio_json_path, versions_path],
+    )
+
     notes_path = output_dir / "release_notes.md"
     notes_path.write_text(
         render_release_notes(
@@ -603,6 +647,7 @@ def run_ci_release(
         "manifest_path": str(manifest_dst),
         "aio_json_path": str(aio_json_path),
         "versions_path": str(versions_path),
+        "checksums_path": str(checksums_path),
         "notes_path": str(notes_path),
     }
     write_github_output(github_output, result_outputs)

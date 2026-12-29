@@ -227,11 +227,36 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         notes=("Extrai switch/NX-Activity-Log/NX-Activity-Log.nro.",),
     ),
     AssetSpec(
+        repo="HamletDuFromage/aio-switch-updater",
+        display_name="AIO-Switch-Updater",
+        exact_name="aio-switch-updater.zip",
+        extract=True,
+        notes=(
+            "Extrai switch/aio-switch-updater/aio-switch-updater.nro para atualizar o pack diretamente pelo Switch.",
+        ),
+    ),
+    AssetSpec(
+        repo="switch-sd-card/aio-config",
+        display_name="Config do AIO-Switch-Updater (custom_packs.json)",
+        generator="aio_custom_packs_config",
+        notes=(
+            "Pre-configura config/aio-switch-updater/custom_packs.json apontando para as releases deste pack.",
+        ),
+    ),
+    AssetSpec(
         repo="switch-sd-card/atmosphere-config",
         display_name="Configs ajustadas do Atmosphere (system_settings.ini e override_config.ini)",
         generator="atmosphere_tuned_configs",
         notes=(
             "Configura USB 3.0 forcado, cheats desativados por padrao com salvamento de toggles, reboot para payload (Hekate), auto-reboot em 5s apos fatal, bloqueio OLSC, Album abrindo normalmente sem modo applet e R + qualquer jogo/app abrindo hbmenu em Full RAM.",
+        ),
+    ),
+    AssetSpec(
+        repo="switch-sd-card/hekate-config",
+        display_name="Configuracao do Hekate (hekate_ipl.ini)",
+        generator="hekate_ipl_config",
+        notes=(
+            "Gera bootloader/hekate_ipl.ini limpo com autoboot 3s, updater2p=1 e entradas pkg3=atmosphere/package3 para sysNAND, emuMMC e Stock.",
         ),
     ),
     AssetSpec(
@@ -258,11 +283,6 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
 KEFIR_SAFE_COPY_SPECS: tuple[RepoCopySpec, ...] = (
     RepoCopySpec("boot.ini", "boot.ini"),
     RepoCopySpec("exosphere.ini", "exosphere.ini"),
-    RepoCopySpec(
-        "bootloader/hekate_ipl.ini",
-        "bootloader/hekate_ipl.ini",
-        transform="configure_hekate_ipl_autoboot_sysnand",
-    ),
     RepoCopySpec("bootloader/ini/atmostock.ini", "bootloader/ini/atmostock.ini", transform="sanitize_hekate_ini"),
     RepoCopySpec("bootloader/nyx.ini", "bootloader/nyx.ini"),
     RepoCopySpec(

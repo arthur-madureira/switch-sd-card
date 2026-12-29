@@ -164,6 +164,56 @@ class CompatUpdateTests(unittest.TestCase):
 
         safe_dests = {rc.dest_rel for rc in KEFIR_SAFE_COPY_SPECS}
         self.assertNotIn("config/uberhand/config.ini", safe_dests)
+        self.assertNotIn("bootloader/hekate_ipl.ini", safe_dests)
+
+    def test_generate_hekate_ipl_config_writes_clean_pkg3_entries(self) -> None:
+        from switch_sd_card.generated import generate_hekate_ipl_config
+
+        spec = AssetSpec(
+            repo="switch-sd-card/hekate-config",
+            display_name="Configuracao do Hekate (hekate_ipl.ini)",
+            generator="hekate_ipl_config",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            item = generate_hekate_ipl_config(root, root, spec)
+            self.assertEqual("built-in", item.tag)
+            hekate_ini = (root / "bootloader" / "hekate_ipl.ini").read_text(encoding="utf-8")
+
+            self.assertIn("autoboot=1", hekate_ini)
+            self.assertIn("autoboot_list=0", hekate_ini)
+            self.assertIn("bootwait=3", hekate_ini)
+            self.assertIn("updater2p=1", hekate_ini)
+            self.assertIn("[Atmosphere sysNAND]", hekate_ini)
+            self.assertIn("pkg3=atmosphere/package3", hekate_ini)
+            self.assertIn("emummc_force_disable=1", hekate_ini)
+            self.assertIn("[Atmosphere emuMMC]", hekate_ini)
+            self.assertIn("emummcforce=1", hekate_ini)
+            self.assertIn("[Stock sysNAND]", hekate_ini)
+            self.assertNotIn("bootlogo_kefir.bmp", hekate_ini)
+            self.assertNotIn("payload=bootloader/payloads/fusee.bin", hekate_ini)
+
+    def test_generate_aio_custom_packs_config_writes_pack_profiles(self) -> None:
+        import json
+        from switch_sd_card.generated import generate_aio_custom_packs_config
+
+        spec = AssetSpec(
+            repo="switch-sd-card/aio-config",
+            display_name="Config do AIO-Switch-Updater (custom_packs.json)",
+            generator="aio_custom_packs_config",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            item = generate_aio_custom_packs_config(root, root, spec)
+            self.assertEqual("built-in", item.tag)
+            cfg_path = root / "config" / "aio-switch-updater" / "custom_packs.json"
+            payload = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+            self.assertIn("[PACK] Switch SD Latest", payload["ams"])
+            self.assertIn("[PACK] Switch SD AMS 1.11.0 (22.0.0)", payload["ams"])
+            self.assertTrue(
+                payload["ams"]["[PACK] Switch SD Latest"].endswith("/releases/download/pack-latest/switch-sd-pack-latest.zip")
+            )
 
 
 if __name__ == "__main__":

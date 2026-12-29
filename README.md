@@ -43,17 +43,18 @@ python -m unittest discover -s tests
 - `.github/workflows/ci.yml`: executa a suite `unittest` em todo `push` para `main` e `pull_request`.
 - `.github/workflows/update-packs.yml`: verifica diariamente as releases upstream (`06:00 UTC` / `03:00 BRT`) e tambem aceita disparo manual (`Actions > Update Switch SD Packs > Run workflow`) com escolha de perfil (`all`, `latest`, `ams-1.11.0`) e opcao `force`.
   - Compara o `fingerprint` das versoes atuais com o `versions.json` publicado na release existente; so refaz o build quando ha alguma atualizacao upstream (ou com `force=true`).
-  - Publica/atualiza as releases `pack-latest` (marcada como Latest) e `pack-ams-1.11.0` com 4 artefatos: ZIP pronto para a raiz do microSD, `kefir_like_manifest.txt`, `aio-switch-updater-custom_packs.json` e `versions.json`.
+  - Publica/atualiza as releases `pack-latest` (marcada como Latest) e `pack-ams-1.11.0` com 5 artefatos: ZIP pronto para a raiz do microSD, `kefir_like_manifest.txt`, `aio-switch-updater-custom_packs.json`, `versions.json` e `SHA256SUMS.txt` (apos validar o pack com smoke test automatico).
   - Para adicionar novos perfis fixados, inclua uma nova entrada em `pack_profiles.json` e adicione o ID em `workflow_dispatch.inputs.profile.options` no workflow `update-packs.yml`.
 
 ## Observacoes
 
-- O builder prioriza releases oficiais/upstream. Componentes sem binario distribuido publicamente no repo oficial, como `Linkalho` e os scripts customizados do Uberhand, podem ser copiados do repositorio do Kefir.
-- Como o branch `master` de `rashevskyv/kefir` migrou para o Kefir 3 (removendo arquivos esperados como `nyx.ini` e `linkalho`), o padrao de `--kefir-ref` agora e a tag `807`, enquanto o pacote/config do `Ultrahand` e as 8 pastas extras de `exefs_patches` sao buscados em `rashevskyv/kefir@master`.
+- O builder prioriza releases oficiais/upstream (com retry automatico e backoff para falhas transitorias). Componentes sem binario distribuido publicamente no repo oficial, como `Linkalho`, podem ser copiados do repositorio do Kefir.
+- Como o branch `master` de `rashevskyv/kefir` migrou para o Kefir 3 (removendo arquivos esperados como `nyx.ini` e `linkalho`), o padrao de `--kefir-ref` agora e a tag `807`, enquanto o pacote/config do `Ultrahand` e as 8 pastas extras de `exefs_patches` sao buscados em `rashevskyv/kefir@master` (com o SHA do commit rastreado no fingerprint do CI).
+- O pack inclui `AIO-Switch-Updater` ja pre-configurado (`config/aio-switch-updater/custom_packs.json`) para atualizar o proprio pack diretamente pelo Switch via menu `Custom Downloads`.
 - O pack substitui o Uberhand pelo `ppkantorski/Ultrahand-Overlay`, adiciona `NX-Activity-Log` e gera automaticamente `atmosphere/config/system_settings.ini` (USB 3.0 forcado com `usb30_force_enabled = u8!0x1`, cheats desativados por padrao com salvamento de toggles, reboot para payload/Hekate com `power_menu_reboot_function = str!payload`, auto-reboot em 5s apos fatal e bloqueio OLSC) e `atmosphere/config/override_config.ini` (Album abre normalmente sem modo applet; segure `R` ao abrir qualquer jogo/app para abrir o `hbmenu` em Full RAM).
 - Alguns componentes tambem podem ser gerados dinamicamente, como a biblioteca de amiibos do `emuiibo`, usando o endpoint oficial do `AmiiboAPI` e fallback para o espelho publico do banco quando necessario.
 - O padrao continua sendo sempre a release mais recente de cada componente.
 - O Atmosphere pode ser fixado com `--atmosphere-version`, e qualquer item baseado em tag pode receber override com `--release-tag ALVO=TAG`.
 - O `payload.bin` gerado na raiz (e `atmosphere/reboot_payload.bin`) aponta para o Hekate.
-- O `hekate_ipl.ini` e ajustado para aguardar `3` segundos (`bootwait=3`), fazer autoboot para `sysNAND + Atmosphere` e manter `/atmosphere/reboot_payload.bin` sincronizado automaticamente (`updater2p=1`).
+- O `bootloader/hekate_ipl.ini` e gerado de forma limpa pelo proprio builder com `bootwait=3`, autoboot para `[Atmosphere sysNAND]` (`pkg3=atmosphere/package3` + `emummc_force_disable=1`), entradas `[Atmosphere emuMMC]` e `[Stock sysNAND]`, alem de `updater2p=1` para manter `/atmosphere/reboot_payload.bin` sincronizado automaticamente.
 - **AutoRCM:** por alterar diretamente a particao `BOOT0` da eMMC interna do console, nao existe configuracao de arquivo no microSD para liga-lo automaticamente; em consoles V1 (Erista) desbloqueaveis via RCM, ative manualmente uma vez no Hekate em `Tools > Arch bit · RCM · Touch · Pkg1/2 > AutoRCM` (nao aplicavel a Mariko/Lite/OLED).

@@ -1,6 +1,8 @@
 USER_AGENT = "kefir-like-pack-builder/1.1"
 GITHUB_RELEASE_API = "https://api.github.com/repos/{repo}/releases/latest"
 GITHUB_TAG_RELEASE_API = "https://api.github.com/repos/{repo}/releases/tags/{tag}"
+GITHUB_COMMIT_API = "https://api.github.com/repos/{repo}/commits/{ref}"
+DEFAULT_PACK_REPO = "arthur-madureira/switch-sd-card"
 # rashevskyv/kefir@master migrated to Kefir 3 and removed nyx.ini, uberhand/, and linkalho.
 # Tag 807 preserves all expected neutral config files, Linkalho, and Uberhand scripts.
 DEFAULT_KEFIR_REF = "807"
