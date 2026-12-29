@@ -23,6 +23,7 @@ from .generated import (
     HEKATE_IPL_INI,
     build_aio_custom_packs_payload,
 )
+from .hooks import SECONDARY_SYSMODULE_TITLE_IDS
 from .http import UpstreamClient, pick_asset
 from .models import AssetSpec, BuildOptions, InstalledItem
 from .validator import validate_built_pack
@@ -299,6 +300,24 @@ def build_dynamic_release_title(profile: PackProfile, compatibility: dict[str, A
     return profile.title
 
 
+def detect_critical_hos_mismatch(
+    profile: PackProfile,
+    release_metadata: dict[str, dict[str, Any]],
+) -> str | None:
+    ams_body = str((release_metadata.get(ATMOSPHERE_REPO) or {}).get("body") or "")
+    hekate_body = str((release_metadata.get("CTCaer/hekate") or {}).get("body") or "")
+
+    atmosphere_hos = extract_max_hos_from_atmosphere_notes(ams_body) or profile.hos_supported
+    hekate_hos = extract_max_hos_from_hekate_notes(hekate_body)
+    if not atmosphere_hos or not hekate_hos:
+        return None
+    if parse_semver_tuple(hekate_hos) < parse_semver_tuple(atmosphere_hos):
+        return (
+            f"hekate indica suporte HOS ate {hekate_hos}, abaixo do Atmosphere ({atmosphere_hos})"
+        )
+    return None
+
+
 def compute_versions_fingerprint(
     profile: PackProfile,
     resolved_items: list[dict[str, str]],
@@ -313,6 +332,7 @@ def compute_versions_fingerprint(
             "hekate_bootwait": DEFAULT_HEKATE_BOOTWAIT_SECONDS,
             "hekate_updater2p": 1,
             "aio_custom_packs": build_aio_custom_packs_payload(),
+            "disabled_secondary_sysmodules": list(SECONDARY_SYSMODULE_TITLE_IDS),
         },
         "items": sorted(
             (
@@ -535,6 +555,7 @@ def run_ci_release(
     output_dir: Path,
     previous_versions_file: Path | None = None,
     force: bool = False,
+    block_misaligned: bool = False,
     github_output: Path | None = None,
     client: UpstreamClient | None = None,
 ) -> dict[str, Any]:
@@ -548,12 +569,31 @@ def run_ci_release(
         print(f"Nenhuma atualizacao upstream detectada para {profile.id}.")
         result_outputs = {
             "changed": "false",
+            "blocked": "false",
             "release_tag": profile.release_tag,
             "release_title": profile.title,
             "fingerprint": fingerprint,
         }
         write_github_output(github_output, result_outputs)
         return result_outputs
+
+    if block_misaligned and not force:
+        mismatch_reason = detect_critical_hos_mismatch(profile, release_metadata)
+        if mismatch_reason is not None:
+            print(
+                f"Publicacao adiada para {profile.id}: {mismatch_reason}. "
+                "Use --force para publicar mesmo assim."
+            )
+            result_outputs = {
+                "changed": "false",
+                "blocked": "true",
+                "blocked_reason": mismatch_reason,
+                "release_tag": profile.release_tag,
+                "release_title": profile.title,
+                "fingerprint": fingerprint,
+            }
+            write_github_output(github_output, result_outputs)
+            return result_outputs
 
     if output_dir.exists():
         shutil.rmtree(output_dir)
@@ -640,6 +680,7 @@ def run_ci_release(
 
     result_outputs = {
         "changed": "true",
+        "blocked": "false",
         "release_tag": profile.release_tag,
         "release_title": release_title,
         "fingerprint": fingerprint,
@@ -687,6 +728,11 @@ def parse_args() -> argparse.Namespace:
         help="Forca o rebuild mesmo se o fingerprint coincidir com o anterior.",
     )
     parser.add_argument(
+        "--block-misaligned",
+        action="store_true",
+        help="Adia a publicacao quando hekate ainda estiver abaixo do HOS suportado pelo Atmosphere.",
+    )
+    parser.add_argument(
         "--github-output",
         help="Caminho do arquivo GITHUB_OUTPUT para exportar variaveis do step.",
     )
@@ -707,6 +753,7 @@ def main() -> int:
             output_dir=output_dir,
             previous_versions_file=previous_versions_path,
             force=args.force,
+            block_misaligned=args.block_misaligned,
             github_output=github_output_path,
         )
         print(f"Resultado ({profile.id}): changed={outputs['changed']} fingerprint={outputs['fingerprint'][:12]}")

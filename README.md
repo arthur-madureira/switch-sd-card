@@ -43,14 +43,17 @@ python -m unittest discover -s tests
 - `.github/workflows/ci.yml`: executa a suite `unittest` em todo `push` para `main` e `pull_request`.
 - `.github/workflows/update-packs.yml`: verifica diariamente as releases upstream (`06:00 UTC` / `03:00 BRT`) e tambem aceita disparo manual (`Actions > Update Switch SD Packs > Run workflow`) com escolha de perfil (`all`, `latest`, `ams-1.11.0`) e opcao `force`.
   - Compara o `fingerprint` das versoes atuais com o `versions.json` publicado na release existente; so refaz o build quando ha alguma atualizacao upstream (ou com `force=true`).
-  - Publica/atualiza as releases `pack-latest` (marcada como Latest) e `pack-ams-1.11.0` com 5 artefatos: ZIP pronto para a raiz do microSD, `kefir_like_manifest.txt`, `aio-switch-updater-custom_packs.json`, `versions.json` e `SHA256SUMS.txt` (apos validar o pack com smoke test automatico).
+  - Publica/atualiza as releases `pack-latest` (marcada como Latest) e `pack-ams-1.11.0` com 5 artefatos: ZIP pronto para a raiz do microSD, `kefir_like_manifest.txt`, `aio-switch-updater-custom_packs.json`, `versions.json` (enviado por ultimo para garantir autorrecuperacao em falhas parciais) e `SHA256SUMS.txt` (apos validar o pack com smoke test automatico).
+  - No perfil `latest` (sem `force=true`), adia a publicacao automaticamente (`--block-misaligned`) se o `hekate` ainda estiver abaixo da versao de HOS suportada pelo `Atmosphere`.
+  - Em caso de falha no workflow, abre/comenta automaticamente uma GitHub Issue com a label `ci-failure` (e fecha automaticamente quando voltar a passar).
   - Para adicionar novos perfis fixados, inclua uma nova entrada em `pack_profiles.json` e adicione o ID em `workflow_dispatch.inputs.profile.options` no workflow `update-packs.yml`.
 
 ## Observacoes
 
-- O builder prioriza releases oficiais/upstream (com retry automatico e backoff para falhas transitorias). Componentes sem binario distribuido publicamente no repo oficial, como `Linkalho`, podem ser copiados do repositorio do Kefir.
+- O builder prioriza releases oficiais/upstream com retry automatico, downloads atomicos (`.part` + checagem de `Content-Length` + `testzip()`) e extracao segura contra Zip Slip/symlinks. Componentes sem binario distribuido publicamente no repo oficial, como `Linkalho`, podem ser copiados do repositorio do Kefir.
 - Como o branch `master` de `rashevskyv/kefir` migrou para o Kefir 3 (removendo arquivos esperados como `nyx.ini` e `linkalho`), o padrao de `--kefir-ref` agora e a tag `807`, enquanto o pacote/config do `Ultrahand` e as 8 pastas extras de `exefs_patches` sao buscados em `rashevskyv/kefir@master` (com o SHA do commit rastreado no fingerprint do CI).
 - O pack inclui `AIO-Switch-Updater` ja pre-configurado (`config/aio-switch-updater/custom_packs.json`) para atualizar o proprio pack diretamente pelo Switch via menu `Custom Downloads`.
+- Sysmodules secundarios (`emuiibo` e `sys-con`) vao instalados, porem **desligados por padrao no boot** (sem `flags/boot2.flag`) para preservar o pool de memoria do Atmosphere; basta liga-los sob demanda pelo `ovlSysmodules.ovl`.
 - O pack substitui o Uberhand pelo `ppkantorski/Ultrahand-Overlay`, adiciona `NX-Activity-Log` e gera automaticamente `atmosphere/config/system_settings.ini` (USB 3.0 forcado com `usb30_force_enabled = u8!0x1`, cheats desativados por padrao com salvamento de toggles, reboot para payload/Hekate com `power_menu_reboot_function = str!payload`, auto-reboot em 5s apos fatal e bloqueio OLSC) e `atmosphere/config/override_config.ini` (Album abre normalmente sem modo applet; segure `R` ao abrir qualquer jogo/app para abrir o `hbmenu` em Full RAM).
 - Alguns componentes tambem podem ser gerados dinamicamente, como a biblioteca de amiibos do `emuiibo`, usando o endpoint oficial do `AmiiboAPI` e fallback para o espelho publico do banco quando necessario.
 - O padrao continua sendo sempre a release mais recente de cada componente.
