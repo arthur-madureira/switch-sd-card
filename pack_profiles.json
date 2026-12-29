@@ -13,6 +13,7 @@
         "Sempre atualize tambem o payload.bin/fusee.bin no seu dongle ou injetor RCM.",
         "Antes de extrair sobre uma instalacao antiga, limpe /atmosphere/contents/ antigo para evitar conflitos de sysmodules.",
         "DBI 921+ usa traducao externa: translation_ptbr.bin ja vai ativo em switch/DBI/translation.bin (com translation_en.bin ao lado).",
+        "AIO-Switch-Updater ja vai incluido e pre-configurado (config/aio-switch-updater/custom_packs.json) para atualizar o proprio pack direto pelo Switch em Custom Downloads.",
         "Ultrahand Overlay substitui o Uberhand; use L + D-Pad Baixo + R3 para abrir o menu de overlays.",
         "system_settings.ini: USB 3.0 forcado (usb30_force_enabled = u8!0x1), cheats desativados por padrao e reboot pelo menu de energia voltando ao Hekate (que faz autoboot em 3s para o Atmosphere e atualiza reboot_payload.bin via updater2p=1).",
         "override_config.ini: Album abre normalmente (sem modo applet); segure R ao abrir qualquer jogo/app para abrir o hbmenu em Full RAM (ou R no Album para applet mode).",
@@ -31,7 +32,7 @@
       "compatibility_notes": [
         "Perfil fixado no Atmosphere 1.11.0 para consoles em HOS 22.0.0.",
         "O pool de memoria para sysmodules no AMS 1.11.0 e mais apertado que no 1.12+; se necessario, desative sysmodules nao usados pelo ovlSysmodules.ovl.",
-        "Inclui Ultrahand Overlay, ppkantorski/nx-ovlloader e ppkantorski/ovl-sysmodules (compativeis com HOS 21/22+), NX-Activity-Log, sys-patch com am_homebrew_fix_22.0.0+ e Mission Control com correcao de offsets bluetooth 22.x.",
+        "Inclui Ultrahand Overlay, ppkantorski/nx-ovlloader e ppkantorski/ovl-sysmodules (compativeis com HOS 21/22+), AIO-Switch-Updater pre-configurado, NX-Activity-Log, sys-patch com am_homebrew_fix_22.0.0+ e Mission Control com correcao de offsets bluetooth 22.x.",
         "system_settings.ini: USB 3.0 forcado (usb30_force_enabled = u8!0x1), cheats desativados por padrao e reboot pelo menu de energia voltando ao Hekate (que faz autoboot em 3s para o Atmosphere e atualiza reboot_payload.bin via updater2p=1).",
         "override_config.ini: Album abre normalmente (sem modo applet); segure R ao abrir qualquer jogo/app para abrir o hbmenu em Full RAM (ou R no Album para applet mode).",
         "AutoRCM altera a particao BOOT0 da eMMC e nao pode ser ativado por arquivo no SD: em Switch V1 desbloqueavel via RCM, ative manualmente uma vez no Hekate em Tools > Arch bit · RCM · Touch · Pkg1/2 > AutoRCM (nao use em Mariko/Lite/OLED).",

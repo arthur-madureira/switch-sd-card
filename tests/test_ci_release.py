@@ -273,14 +273,15 @@ class CiReleaseTests(unittest.TestCase):
 
             with mock.patch("switch_sd_card.ci_release.resolve_component_versions", return_value=(resolved, metadata)):
                 with mock.patch("switch_sd_card.ci_release.build_pack", side_effect=fake_build):
-                    outputs = run_ci_release(
-                        profile=SAMPLE_PROFILE,
-                        repo="arthur-madureira/switch-sd-card",
-                        output_dir=out_dir,
-                        previous_versions_file=prev_file,
-                        force=True,
-                        github_output=gh_out,
-                    )
+                    with mock.patch("switch_sd_card.ci_release.validate_built_pack"):
+                        outputs = run_ci_release(
+                            profile=SAMPLE_PROFILE,
+                            repo="arthur-madureira/switch-sd-card",
+                            output_dir=out_dir,
+                            previous_versions_file=prev_file,
+                            force=True,
+                            github_output=gh_out,
+                        )
 
             self.assertEqual("true", outputs["changed"])
             self.assertEqual(
@@ -362,6 +363,91 @@ class CiReleaseTests(unittest.TestCase):
         with mock.patch("switch_sd_card.ci_release.ATMOSPHERE_SYSTEM_SETTINGS_INI", "[atmosphere]\nchanged = u8!0x1\n"):
             fp_after = compute_versions_fingerprint(SAMPLE_PROFILE, resolved)
         self.assertNotEqual(fp_before, fp_after)
+
+    def test_compute_versions_fingerprint_changes_when_repo_copy_commit_sha_changes(self) -> None:
+        item_v1 = [
+            {
+                "name": "Patches exefs_patches extras (Kefir)",
+                "repo": "rashevskyv/kefir",
+                "tag": "master",
+                "commit_sha": "1111111111111111",
+                "asset_name": "kefir-master.zip",
+                "download_url": "https://api.github.com/repos/rashevskyv/kefir/zipball/master",
+            }
+        ]
+        item_v2 = [{**item_v1[0], "commit_sha": "2222222222222222"}]
+        self.assertNotEqual(
+            compute_versions_fingerprint(SAMPLE_PROFILE, item_v1),
+            compute_versions_fingerprint(SAMPLE_PROFILE, item_v2),
+        )
+
+    def test_resolve_component_versions_records_commit_sha_for_repo_copy_specs(self) -> None:
+        from switch_sd_card.ci_release import resolve_component_versions
+        from switch_sd_card.models import AssetSpec, RepoCopySpec
+
+        spec = AssetSpec(
+            repo="rashevskyv/kefir",
+            display_name="Patches exefs_patches extras (Kefir)",
+            release_tag="master",
+            repo_copy_specs=(RepoCopySpec("atmosphere/exefs_patches/nfim_ctest", "atmosphere/exefs_patches/nfim_ctest", is_dir=True),),
+        )
+        fake_client = mock.Mock()
+        fake_client.resolve_git_commit_sha.return_value = "deadbeefcafebabe"
+        resolved, _ = resolve_component_versions([spec], SAMPLE_PROFILE, fake_client)
+
+        self.assertEqual(1, len(resolved))
+        self.assertEqual("deadbeefcafebabe", resolved[0]["commit_sha"])
+        fake_client.resolve_git_commit_sha.assert_called_once_with("rashevskyv/kefir", "master")
+
+    def test_run_ci_release_writes_sha256sums_and_runs_validator(self) -> None:
+        resolved = [
+            {
+                "name": "hekate + Nyx",
+                "repo": "CTCaer/hekate",
+                "tag": "v6.5.6",
+                "asset_name": "hekate_ctcaer_6.5.6_Nyx_1.9.5.zip",
+                "download_url": "https://example.invalid/hekate-6.5.6.zip",
+            }
+        ]
+        metadata = {"Atmosphere-NX/Atmosphere": {"body": "* Support was added for 22.0.0."}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            out_dir = tmp_path / "dist"
+
+            def fake_build(options, selected_specs, client=None, log=None):
+                options.output_dir.mkdir(parents=True, exist_ok=True)
+                (options.output_dir / "payload.bin").write_bytes(b"hekate")
+                (options.output_dir / "kefir_like_manifest.txt").write_text("manifest", encoding="utf-8")
+                return mock.Mock(
+                    installed_items=[
+                        InstalledItem(
+                            name="Atmosphere (substitui Kefirosphere)",
+                            repo="Atmosphere-NX/Atmosphere",
+                            tag="1.11.0",
+                            asset_name="atmosphere-1.11.0-master-abc+hbl-2.4.5+hbmenu-3.6.1.zip",
+                            download_url="https://example.invalid/ams.zip",
+                        )
+                    ]
+                )
+
+            with mock.patch("switch_sd_card.ci_release.resolve_component_versions", return_value=(resolved, metadata)):
+                with mock.patch("switch_sd_card.ci_release.build_pack", side_effect=fake_build):
+                    with mock.patch("switch_sd_card.ci_release.validate_built_pack") as mock_validate:
+                        outputs = run_ci_release(
+                            profile=SAMPLE_PROFILE,
+                            repo="arthur-madureira/switch-sd-card",
+                            output_dir=out_dir,
+                            force=True,
+                        )
+
+            mock_validate.assert_called_once()
+            checksums_path = Path(outputs["checksums_path"])
+            self.assertTrue(checksums_path.is_file())
+            checksums_text = checksums_path.read_text(encoding="utf-8")
+            self.assertIn(SAMPLE_PROFILE.zip_name, checksums_text)
+            self.assertIn("versions.json", checksums_text)
+            self.assertIn("SHA256SUMS.txt", (out_dir / "release_notes.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -4,14 +4,24 @@ import json
 import os
 import re
 import shutil
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, TypeVar
 
-from .constants import GITHUB_RELEASE_API, GITHUB_TAG_RELEASE_API, TINFOIL_DOWNLOAD_PAGE_URL, USER_AGENT
+from .constants import (
+    GITHUB_COMMIT_API,
+    GITHUB_RELEASE_API,
+    GITHUB_TAG_RELEASE_API,
+    TINFOIL_DOWNLOAD_PAGE_URL,
+    USER_AGENT,
+)
 from .models import AssetSpec
+
+TRANSIENT_HTTP_CODES = frozenset({429, 500, 502, 503, 504})
+_T = TypeVar("_T")
 
 
 def release_api_url(spec: AssetSpec) -> str:
@@ -57,9 +67,21 @@ def pick_asset(release: dict[str, Any], spec: AssetSpec) -> dict[str, Any]:
 
 
 class UpstreamClient:
-    def __init__(self, token: str | None = None) -> None:
+    def __init__(
+        self,
+        token: str | None = None,
+        max_retries: int = 3,
+        backoff_seconds: float = 1.0,
+        timeout: float = 30.0,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._token = token or os.environ.get("GITHUB_TOKEN")
+        self._max_retries = max(1, max_retries)
+        self._backoff_seconds = backoff_seconds
+        self._timeout = timeout
+        self._sleep = sleep_fn
         self._release_cache: dict[str, dict[str, Any]] = {}
+        self._commit_sha_cache: dict[tuple[str, str], str] = {}
 
     def make_headers(self) -> dict[str, str]:
         headers = {
@@ -70,20 +92,46 @@ class UpstreamClient:
             headers["Authorization"] = f"Bearer {self._token}"
         return headers
 
+    def _open_with_retry(self, url: str, reader: Callable[[Any], _T]) -> _T:
+        for attempt in range(self._max_retries):
+            request = urllib.request.Request(url, headers=self.make_headers())
+            try:
+                with urllib.request.urlopen(request, timeout=self._timeout) as response:
+                    return reader(response)
+            except urllib.error.HTTPError as exc:
+                if exc.code not in TRANSIENT_HTTP_CODES or attempt + 1 >= self._max_retries:
+                    raise
+            except (urllib.error.URLError, TimeoutError, OSError):
+                if attempt + 1 >= self._max_retries:
+                    raise
+
+            self._sleep(self._backoff_seconds * (2**attempt))
+
+        raise RuntimeError(f"Falha ao acessar {url} apos {self._max_retries} tentativas.")
+
     def fetch_text(self, url: str) -> str:
-        request = urllib.request.Request(url, headers=self.make_headers())
-        with urllib.request.urlopen(request) as response:
-            return response.read().decode("utf-8", errors="replace")
+        return self._open_with_retry(url, lambda response: response.read().decode("utf-8", errors="replace"))
 
     def fetch_json(self, url: str) -> Any:
-        request = urllib.request.Request(url, headers=self.make_headers())
-        with urllib.request.urlopen(request) as response:
-            return json.load(response)
+        return self._open_with_retry(url, lambda response: json.load(response))
 
     def download_file(self, url: str, destination: Path) -> None:
-        request = urllib.request.Request(url, headers=self.make_headers())
-        with urllib.request.urlopen(request) as response, destination.open("wb") as handle:
-            shutil.copyfileobj(response, handle)
+        def _write(response: Any) -> None:
+            with destination.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+
+        self._open_with_retry(url, _write)
+
+    def resolve_git_commit_sha(self, repo: str, ref: str) -> str:
+        cache_key = (repo, ref)
+        if cache_key not in self._commit_sha_cache:
+            url = GITHUB_COMMIT_API.format(repo=repo, ref=urllib.parse.quote(ref, safe=""))
+            payload = self.fetch_json(url)
+            sha = str(payload.get("sha") or "").strip()
+            if not sha:
+                raise RuntimeError(f"Nao consegui resolver commit SHA para {repo}@{ref}.")
+            self._commit_sha_cache[cache_key] = sha
+        return self._commit_sha_cache[cache_key]
 
     def resolve_release(self, spec: AssetSpec) -> dict[str, Any]:
         cache_key = release_cache_key(spec)

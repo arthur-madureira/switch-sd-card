@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import unicodedata
 import urllib.error
 import urllib.request
@@ -10,7 +11,13 @@ from hashlib import sha1
 from pathlib import Path
 from typing import Any
 
-from .constants import AMIIBOAPI_FALLBACK_URL, AMIIBOAPI_URL, USER_AGENT
+from .constants import (
+    AMIIBOAPI_FALLBACK_URL,
+    AMIIBOAPI_URL,
+    DEFAULT_HEKATE_BOOTWAIT_SECONDS,
+    DEFAULT_PACK_REPO,
+    USER_AGENT,
+)
 from .fs_utils import sanitize_path_fragment
 from .models import AssetSpec, InstalledItem
 
@@ -225,9 +232,117 @@ def generate_atmosphere_tuned_configs(
     )
 
 
+HEKATE_IPL_INI = f"""[config]
+autoboot=1
+autoboot_list=0
+bootwait={DEFAULT_HEKATE_BOOTWAIT_SECONDS}
+backlight=100
+autohosoff=0
+autonogc=0
+updater2p=1
+bootprotect=0
+
+[Atmosphere sysNAND]
+pkg3=atmosphere/package3
+emummc_force_disable=1
+icon=bootloader/res/icon_payload.bmp
+
+[Atmosphere emuMMC]
+pkg3=atmosphere/package3
+emummcforce=1
+icon=bootloader/res/icon_payload.bmp
+
+[Stock sysNAND]
+pkg3=atmosphere/package3
+emummc_force_disable=1
+stock=1
+icon=bootloader/res/icon_switch.bmp
+"""
+
+DEFAULT_AIO_PROFILES: tuple[tuple[str, str, str], ...] = (
+    ("[PACK] Switch SD Latest", "pack-latest", "switch-sd-pack-latest.zip"),
+    ("[PACK] Switch SD AMS 1.11.0 (22.0.0)", "pack-ams-1.11.0", "switch-sd-pack-ams-1.11.0.zip"),
+)
+
+
+def generate_hekate_ipl_config(
+    output_dir: Path,
+    downloads_dir: Path,
+    spec: AssetSpec,
+) -> InstalledItem:
+    del downloads_dir
+    bootloader_dir = output_dir / "bootloader"
+    bootloader_dir.mkdir(parents=True, exist_ok=True)
+    (bootloader_dir / "hekate_ipl.ini").write_text(HEKATE_IPL_INI, encoding="utf-8")
+    return InstalledItem(
+        name=spec.display_name,
+        repo=spec.repo,
+        tag="built-in",
+        asset_name="bootloader/hekate_ipl.ini",
+        download_url="local://hekate_ipl_config",
+    )
+
+
+def build_aio_custom_packs_payload(
+    repo: str | None = None,
+    profiles_path: Path | None = None,
+) -> dict[str, dict[str, str]]:
+    target_repo = (repo or os.environ.get("GITHUB_REPOSITORY") or DEFAULT_PACK_REPO).strip()
+    candidate_path = profiles_path or (Path(__file__).resolve().parent.parent / "pack_profiles.json")
+    ams_entries: dict[str, str] = {}
+
+    if candidate_path.is_file():
+        try:
+            raw = json.loads(candidate_path.read_text(encoding="utf-8"))
+            for entry in raw.get("profiles") or []:
+                display_name = str(entry["aio_display_name"]).strip()
+                release_tag = str(entry["release_tag"]).strip()
+                zip_name = str(entry["zip_name"]).strip()
+                ams_entries[display_name] = (
+                    f"https://github.com/{target_repo}/releases/download/{release_tag}/{zip_name}"
+                )
+        except (OSError, KeyError, TypeError, json.JSONDecodeError):
+            ams_entries = {}
+
+    if not ams_entries:
+        for display_name, release_tag, zip_name in DEFAULT_AIO_PROFILES:
+            ams_entries[display_name] = (
+                f"https://github.com/{target_repo}/releases/download/{release_tag}/{zip_name}"
+            )
+
+    return {
+        "ams": ams_entries,
+        "misc": {},
+    }
+
+
+def generate_aio_custom_packs_config(
+    output_dir: Path,
+    downloads_dir: Path,
+    spec: AssetSpec,
+) -> InstalledItem:
+    del downloads_dir
+    config_dir = output_dir / "config" / "aio-switch-updater"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    payload = build_aio_custom_packs_payload()
+    (config_dir / "custom_packs.json").write_text(
+        json.dumps(payload, indent=2, ensure_ascii=True) + "\n",
+        encoding="utf-8",
+    )
+    return InstalledItem(
+        name=spec.display_name,
+        repo=spec.repo,
+        tag="built-in",
+        asset_name="config/aio-switch-updater/custom_packs.json",
+        download_url="local://aio_custom_packs_config",
+    )
+
+
 GENERATED_COMPONENTS = {
     "amiiboapi_emuiibo_full_set": generate_amiiboapi_emuiibo_full_set,
     "atmosphere_tuned_configs": generate_atmosphere_tuned_configs,
+    "hekate_ipl_config": generate_hekate_ipl_config,
+    "aio_custom_packs_config": generate_aio_custom_packs_config,
 }
 
 

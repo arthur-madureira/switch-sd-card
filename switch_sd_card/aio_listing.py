@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from .catalog import KEFIR_SAFE_COPY_SPECS, SUPPORTED_COMPONENTS
-from .constants import NXLINKS_URL
+from .constants import DEFAULT_KEFIR_REF, NXLINKS_URL
 from .http import UpstreamClient, pick_asset
+from .models import AssetSpec
 
 
 BUILTIN_COMPONENTS = {
@@ -135,59 +136,97 @@ def write_report(
     return report_path
 
 
+def classify_components(
+    specs: tuple[AssetSpec, ...] | list[AssetSpec],
+    client: UpstreamClient,
+    nxlinks: dict[str, Any],
+) -> tuple[list[dict[str, str]], list[dict[str, str]], list[dict[str, str]], dict[str, str]]:
+    builtin_items: list[dict[str, str]] = []
+    misc_items: list[dict[str, str]] = []
+    unsupported_items: list[dict[str, str]] = []
+    misc_json_entries: dict[str, str] = {}
+
+    for spec in specs:
+        builtin = BUILTIN_COMPONENTS.get(spec.display_name)
+        if builtin is not None:
+            asset_name, url = get_nxlinks_url(nxlinks, builtin["nxlinks_path"])
+            builtin_items.append(
+                {
+                    "name": spec.display_name,
+                    "menu": builtin["menu"],
+                    "asset_name": asset_name,
+                    "url": url,
+                    "note": builtin["note"],
+                }
+            )
+            continue
+
+        if spec.generator is not None:
+            unsupported_items.append(
+                {
+                    "name": spec.display_name,
+                    "repo": spec.repo,
+                    "reason": "componente gerado dinamicamente pelo builder (sem ZIP upstream direto).",
+                }
+            )
+            continue
+
+        if spec.repo_copy_specs:
+            target_ref = spec.release_tag or DEFAULT_KEFIR_REF
+            unsupported_items.append(
+                {
+                    "name": spec.display_name,
+                    "repo": spec.repo,
+                    "reason": (
+                        f"arquivos copiados seletivamente do repositorio {spec.repo} "
+                        f"(ref: {target_ref}), nao distribuido como ZIP standalone."
+                    ),
+                }
+            )
+            continue
+
+        release = client.resolve_release(spec)
+        asset = pick_asset(release, spec)
+        asset_name = asset["name"]
+        url = asset["browser_download_url"]
+
+        if asset_name.lower().endswith(".zip"):
+            misc_items.append(
+                {
+                    "name": spec.display_name,
+                    "repo": spec.repo,
+                    "asset_name": asset_name,
+                    "url": url,
+                }
+            )
+            misc_json_entries[spec.display_name] = url
+            continue
+
+        unsupported_items.append(
+            {
+                "name": spec.display_name,
+                "repo": spec.repo,
+                "reason": (
+                    f"o asset upstream atual e '{asset_name}', que nao e ZIP; "
+                    "o custom_packs.json do AIO baixa como archive e exige extracao de ZIP."
+                ),
+            }
+        )
+
+    return builtin_items, misc_items, unsupported_items, misc_json_entries
+
+
 def main() -> int:
     try:
         destination = Path.cwd()
         client = UpstreamClient()
         nxlinks = client.fetch_json(NXLINKS_URL)
 
-        builtin_items: list[dict[str, str]] = []
-        misc_items: list[dict[str, str]] = []
-        unsupported_items: list[dict[str, str]] = []
-        misc_json_entries: dict[str, str] = {}
-
-        for spec in SUPPORTED_COMPONENTS:
-            builtin = BUILTIN_COMPONENTS.get(spec.display_name)
-            if builtin is not None:
-                asset_name, url = get_nxlinks_url(nxlinks, builtin["nxlinks_path"])
-                builtin_items.append(
-                    {
-                        "name": spec.display_name,
-                        "menu": builtin["menu"],
-                        "asset_name": asset_name,
-                        "url": url,
-                        "note": builtin["note"],
-                    }
-                )
-                continue
-
-            release = client.resolve_release(spec)
-            asset = pick_asset(release, spec)
-            asset_name = asset["name"]
-            url = asset["browser_download_url"]
-
-            if asset_name.lower().endswith(".zip"):
-                misc_items.append(
-                    {
-                        "name": spec.display_name,
-                        "repo": spec.repo,
-                        "asset_name": asset_name,
-                        "url": url,
-                    }
-                )
-                misc_json_entries[spec.display_name] = url
-                continue
-
-            unsupported_items.append(
-                {
-                    "name": spec.display_name,
-                    "repo": spec.repo,
-                    "reason": (
-                        f"o asset upstream atual e '{asset_name}', que nao e ZIP; "
-                        "o custom_packs.json do AIO baixa como archive e exige extracao de ZIP."
-                    ),
-                }
-            )
+        builtin_items, misc_items, unsupported_items, misc_json_entries = classify_components(
+            SUPPORTED_COMPONENTS,
+            client,
+            nxlinks,
+        )
 
         json_path = write_custom_packs_json(destination, misc_json_entries)
         report_path = write_report(destination, builtin_items, misc_items, unsupported_items)
