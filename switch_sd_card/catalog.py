@@ -231,7 +231,7 @@ SUPPORTED_COMPONENTS: tuple[AssetSpec, ...] = (
         display_name="Configs ajustadas do Atmosphere (system_settings.ini e override_config.ini)",
         generator="atmosphere_tuned_configs",
         notes=(
-            "Configura cheats desativados por padrao com salvamento de toggles, auto-reboot em 5s apos fatal, bloqueio OLSC, Album abrindo normalmente sem modo applet e R + qualquer jogo/app abrindo hbmenu em Full RAM.",
+            "Configura USB 3.0 forcado, cheats desativados por padrao com salvamento de toggles, reboot para payload (Hekate), auto-reboot em 5s apos fatal, bloqueio OLSC, Album abrindo normalmente sem modo applet e R + qualquer jogo/app abrindo hbmenu em Full RAM.",
         ),
     ),
     AssetSpec(
